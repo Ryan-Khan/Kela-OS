@@ -1,3 +1,8 @@
 Preview.png
 Cover.png
+CoverBoot.png
+Apps.png
 __pycache__/
+*.pyc
+*.o
+*.so

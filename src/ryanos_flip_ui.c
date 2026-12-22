@@ -379,21 +379,26 @@ typedef struct {
 static const rf_app_meta_t kApps[RF_APP_COUNT] = {
     { "Phone",    "Phone",  "DIAL", "T9, Favs & Recents", "Calls need S30+ OS",  NULL,             NULL,             kSprPhone,   0x4ADE80 },
     { "Messages", "Msgs",   "SMS",  "Nokia-style inbox",  "Live SMS in S30+ OS", NULL,             NULL,             kSprMsg,     0x38BDF8 },
-    { "Games",    "Games",  "S30+", "Original games",    "Stock OS required",  icon_snake_rgb,   icon_snake_mask,  NULL,        0xFBBF24 },
+    { "Games",    "Games",  "PLAY", "Pocket games",      "Snake and more",  icon_snake_rgb,   icon_snake_mask,  NULL,        0xFBBF24 },
     { "Clock",    "Clock",  "TIME", "Live clock, SW &",   "25:00 focus timer",   NULL,             NULL,             kSprClock,   0xFB923C },
     { "Calc",     "Calc",   "MATH", "Keypad calculator",  "0-9 + - x / =",       NULL,             NULL,             kSprCalc,    0x2DD4BF },
     { "Torch",    "Torch",  "HW",   "SC2720 LED sink",    "0x40608DF4 ADI",      NULL,             NULL,             kSprTorch,   0xFDE047 },
     { "Settings", "Prefs",  "UI",   "Themes, Bright,",    "Auto-lock & Tools",   NULL,             NULL,             kSprSliders, 0xF472B6 },
-    { "SysInfo",  "Info",   "SYS",  "Chip, eFuse & DRAM", "NAND 100% safe",      NULL,             NULL,             kSprChip,    0x818CF8 },
+    { "SysInfo",  "Info",   "SYS",  "Screen & battery", "Power details",      NULL,             NULL,             kSprChip,    0x818CF8 },
     /* Sub-apps */
-    { "Snake II", "Snake",  "GAME", "Wrap-around arena",  "D-pad / 2-4-6-8",     icon_snake_rgb,   icon_snake_mask,  NULL,        0x34D399 },
+    { "Pocket Snake", "Snake",  "GAME", "Wrap-around arena",  "D-pad / 2-4-6-8",     icon_snake_rgb,   icon_snake_mask,  NULL,        0x34D399 },
     { "Tetris",   "Tetris", "GAME", "Classic 10x15",      "OK/5 rot, 8 drop",    icon_tetris_rgb,  icon_tetris_mask, NULL,        0x38BDF8 },
     { "2048",     "2048",   "GAME", "Slide & merge",      "D-pad / 2-4-6-8",     NULL,             NULL,             kSpr2048,    0xFACC15 },
-    { "X and O",  "TTT",    "GAME", "vs Nokia CPU AI",    "D-pad + OK",          NULL,             NULL,             kSprTTT,     0xFB7185 },
+    { "X and O",  "Tic Tac Toe",    "GAME", "vs Nokia CPU AI",    "D-pad + OK",          NULL,             NULL,             kSprTTT,     0xFB7185 },
     { "Vibe",     "Vibe",   "HW",   "LDO_VIBR motor",     "0x40608E00 ADI",      NULL,             NULL,             kSprVibe,    0xFB7185 },
     { "Keypad",   "Keys",   "DIAG", "4x5 matrix + Power", "Live press map",      icon_keys_rgb,    icon_keys_mask,   NULL,        0x2DD4BF },
     { "Motion",   "Motion", "UI",   "6 ry@nOS palettes",  "Live swap [*]",       icon_themes_rgb,  icon_themes_mask, NULL,        0xF472B6 },
     { "Cover",    "Cover",  "LCD",  "128x160 front view", "GC9104 test",      icon_cover_rgb,   icon_cover_mask,  NULL,        0xFB923C },
+    { "Music", "Music", "MEDIA", "", "", NULL, NULL, NULL, 0x77eebb },
+    { "Camera", "Camera", "MEDIA", "", "", NULL, NULL, NULL, 0x77eebb },
+    { "Bluetooth", "BT", "MEDIA", "", "", NULL, NULL, NULL, 0x77eebb },
+    { "Photos", "Photos", "MEDIA", "", "", NULL, NULL, NULL, 0x77eebb },
+    { "Ringer", "Ringer", "ALERT", "", "", NULL, NULL, NULL, 0xff758f },
 };
 
 /* Primitive rasterizers */
@@ -407,6 +412,12 @@ static inline void px_set(uint16_t *fb, unsigned w, unsigned h, int x, int y, ui
     fb[y * w + x] = col;
 }
 
+static inline void service_pcm(void){
+#if defined(UMS9117) && defined(CLASSIC_STANDALONE)
+    extern void feed_output(void);
+    feed_output();
+#endif
+}
 static void fill_rect(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, int rw, int rh, uint32_t rgb, int a256) {
     int x1 = x0 + rw, y1 = y0 + rh;
     if (x0 < 0) x0 = 0;
@@ -416,12 +427,14 @@ static void fill_rect(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, int 
     if (a256 >= 255) {
         uint16_t c = c565(rgb);
         for (int y = y0; y < y1; y++) {
+            if(!(y&15) && rh>=16)service_pcm();
             uint16_t *row = fb + y * w;
             for (int x = x0; x < x1; x++) row[x] = c;
         }
     } else if (a256 > 0) {
         uint16_t c = c565(rgb);
         for (int y = y0; y < y1; y++) {
+            if(!(y&15) && rh>=16)service_pcm();
             uint16_t *row = fb + y * w;
             for (int x = x0; x < x1; x++) row[x] = blend565(row[x], c, a256);
         }
@@ -441,6 +454,7 @@ static void rounded(uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b,i
     if(2*r>b)r=b/2;
     if(r<0)r=0;
     for(int j=0;j<b;j++){
+        if(!(j&15) && b>=16)service_pcm();
         int v=j<b/2?j:b-1-j;
         int margin=v<r?r:(line?1:0);
         if(!line||!v){
@@ -677,21 +691,6 @@ static void draw_ka_glyph(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, 
         }
 }
 
-static void draw_window_lights(uint16_t *fb, unsigned w, unsigned h, rf_theme_t theme, int x0, int cy) {
-    if (theme == RF_THEME_POKEMON) {
-        fill_circle(fb, w, h, x0 + 5, cy, 5, 0xF8FAFC, 255);
-        fill_circle(fb, w, h, x0 + 5, cy, 4, 0x0EA5E9, 255);
-        fill_circle(fb, w, h, x0 + 4, cy - 1, 2, 0xBAE6FD, 255);
-        fill_circle(fb, w, h, x0 + 15, cy - 1, 2, 0xEF4444, 255);
-        fill_circle(fb, w, h, x0 + 22, cy - 1, 2, 0xFACC15, 255);
-        fill_circle(fb, w, h, x0 + 29, cy - 1, 2, 0x4ADE80, 255);
-    } else {
-        fill_circle(fb, w, h, x0 + 3,  cy, 3, 0xFF5F56, 255);
-        fill_circle(fb, w, h, x0 + 12, cy, 3, 0xFFBD2E, 255);
-        fill_circle(fb, w, h, x0 + 21, cy, 3, 0x27C93F, 255);
-    }
-}
-
 /* Signature backdrops for all 6 themes */
 static void draw_backdrop(uint16_t *fb, unsigned w, unsigned h, rf_theme_t theme, uint32_t t_ms) {
     const rf_palette_t *p = &kPalettes[theme];
@@ -714,11 +713,13 @@ static void draw_backdrop(uint16_t *fb, unsigned w, unsigned h, rf_theme_t theme
         unsigned belt = (h <= 160) ? 10 : 18;
         for (unsigned y = 0; y < mid; y++) {
             uint16_t c = c565(c_lerp(0xB81422, 0xDC2626, (int)((y * 256) / (mid ? mid : 1))));
+            if(!(y&15))service_pcm();
             uint16_t *row = fb + y * w;
             for (unsigned x = 0; x < w; x++) row[x] = c;
         }
         for (unsigned y = mid; y < h; y++) {
             uint16_t c = c565(c_lerp(0xF8FAFC, 0xCBD5E1, (int)(((y - mid) * 256) / (h - mid))));
+            if(!(y&15))service_pcm();
             uint16_t *row = fb + y * w;
             for (unsigned x = 0; x < w; x++) row[x] = c;
         }
@@ -866,7 +867,7 @@ static void fmt_mmss(uint32_t ms, char *out) {
 static void fmt_date(const rf_state_t *s, char *out) {
     static const char *const kDow[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
     static const char *const kMon[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    if (!s->has_clock) { rf_strcpy(out, "DRAM Live Session", 24); return; }
+    if (!s->has_clock) { rf_strcpy(out, "Uptime", 24); return; }
     int dow; get_clock(s, NULL, NULL, NULL, &dow);
     char db[4]; rf_utoa_buf((uint32_t)s->base_day, db, 2, 10);
     const char *dn = kDow[dow % 7];
@@ -885,28 +886,26 @@ static void trigger_vibe(rf_state_t *s, int dur_ms) {
     if (s->ops.set_vibe) s->ops.set_vibe(1);
 }
 
-/* Snake II */
+/* Pocket Snake */
 static void snake_spawn_food(rf_state_t *s) {
-    for (int tries = 0; tries < 64; tries++) {
-        int fx = (int)(rf_rand(s) % SNAKE_COLS);
-        int fy = (int)(rf_rand(s) % SNAKE_ROWS);
-        int hit = 0;
-        for (int i = 0; i < s->snake_len; i++)
-            if (s->snake_x[i] == fx && s->snake_y[i] == fy) { hit = 1; break; }
-        if (!hit) { s->snake_food_x = fx; s->snake_food_y = fy; return; }
+    if(s->snake_len>=SNAKE_MAX){s->snake_over=2;return;}
+    uint8_t used[SNAKE_MAX]={0};
+    for(int i=0;i<s->snake_len;i++)used[s->snake_y[i]*SNAKE_COLS+s->snake_x[i]]=1;
+    int pick=rf_rand(s)%(SNAKE_MAX-s->snake_len);
+    for(int k=0;k<SNAKE_MAX;k++)if(!used[k] && pick--==0){
+        s->snake_food_x=k%SNAKE_COLS;s->snake_food_y=k/SNAKE_COLS;return;
     }
-    s->snake_food_x = 3; s->snake_food_y = 3;
 }
 
 static void snake_reset(rf_state_t *s) {
     s->snake_len = 4; s->snake_dir = 0; s->snake_next_dir = 0;
     for (int i = 0; i < 4; i++) { s->snake_x[i] = (uint8_t)(8 - i); s->snake_y[i] = 6; }
-    s->snake_score = 0; s->snake_over = 0; s->snake_tick_ms = s->time_ms;
+    s->snake_paused=0; s->snake_score = 0; s->snake_over = 0; s->snake_tick_ms = s->time_ms;
     snake_spawn_food(s);
 }
 
 static void snake_step(rf_state_t *s) {
-    if (s->snake_over) return;
+    if (s->snake_over || s->snake_paused) return;
     s->snake_dir = s->snake_next_dir;
     int nx = s->snake_x[0], ny = s->snake_y[0];
     if (s->snake_dir == 0) nx++;
@@ -917,7 +916,9 @@ static void snake_step(rf_state_t *s) {
     if (nx >= SNAKE_COLS) nx = 0;
     if (ny < 0) ny = SNAKE_ROWS - 1;
     if (ny >= SNAKE_ROWS) ny = 0;
-    for (int i = 0; i < s->snake_len; i++) {
+    int ate = (nx == s->snake_food_x && ny == s->snake_food_y);
+    /* The tail cell becomes free on a normal move. */
+    for (int i = 0; i < s->snake_len-!ate; i++) {
         if (s->snake_x[i] == nx && s->snake_y[i] == ny) {
             s->snake_over = 1;
             if (s->snake_score > s->snake_best) s->snake_best = s->snake_score;
@@ -925,7 +926,7 @@ static void snake_step(rf_state_t *s) {
             return;
         }
     }
-    int ate = (nx == s->snake_food_x && ny == s->snake_food_y);
+
     int top = ate ? (s->snake_len < SNAKE_MAX ? s->snake_len : SNAKE_MAX - 1) : s->snake_len - 1;
     for (int i = top; i > 0; i--) { s->snake_x[i] = s->snake_x[i - 1]; s->snake_y[i] = s->snake_y[i - 1]; }
     s->snake_x[0] = (uint8_t)nx; s->snake_y[0] = (uint8_t)ny;
@@ -1146,9 +1147,6 @@ static void calc_clear(rf_state_t *s) {
 }
 
 /* Phone / Messages static data */
-static const char *const kDialFavNames[4] = { "Mom", "Dad", "Home", "Bestie" };
-static const char *const kDialFavNums[4]  = { "5550100", "5550101", "5550102", "5550103" };
-static const char *const kRecents[4]      = { "Mom  14:22 (In)", "Dad  11:05 (Out)", "Home Yest (Miss)", "Bestie Mon (In)" };
 
 static const struct { const char *from, *preview, *body1, *body2, *body3; } kMsgs[4] = {
     { "Ghar", "Chai ban gayi!", "Baarish ho rahi hai.", "Chai aur pakode leke", "chhat pe aa jao." },
@@ -1168,31 +1166,40 @@ static void toggle_motion(rf_state_t *s, int dir) {
     show_toast(s,s->reduced?"Reduced motion":"Smooth motion");
 }
 
-static const int apps95[RF_HOME_GRID_COUNT]={RF_APP_GAMES,RF_APP_CLOCK,RF_APP_CALC,RF_APP_KEYS,
-    RF_APP_COVER,RF_APP_THEMES,RF_APP_TORCH,RF_APP_SYSINFO,RF_APP_PHONE,RF_APP_MESSAGES,RF_APP_SETTINGS,-1};
+static const int apps95[RF_HOME_GRID_COUNT]={RF_APP_GAMES,RF_APP_CLOCK,RF_APP_CALC,RF_APP_MUSIC,
+    RF_APP_COVER,RF_APP_CAMERA,RF_APP_PHOTOS,RF_APP_BT,RF_APP_PHONE,RF_APP_MESSAGES,RF_APP_SETTINGS,RF_APP_RINGER};
+static const int pocket_games[]={RF_APP_SNAKE,RF_APP_TTT,RF_APP_2048};
 static void open_app(rf_state_t *s, int app) {
     s->from_settings=s->view==RF_VIEW_APP && s->active_app==RF_APP_SETTINGS;
     s->active_app = app;
     s->view = RF_VIEW_APP;
     s->start_open = 0;
     s->cc_open = 0;
+    s->menu_anim_active = 0;
+    s->app_opened_at = s->time_ms;
+    s->app_anim_active = !s->reduced;
     s->dial_calling = 0;
     s->msg_reading = 0;
-    if (app == RF_APP_SNAKE) snake_reset(s);
+    if (app == RF_APP_GAMES) s->games_idx=0;
+    else if (app == RF_APP_SNAKE) snake_reset(s);
     else if (app == RF_APP_TETRIS) tet_reset(s);
     else if (app == RF_APP_2048) g2048_reset(s);
     else if (app == RF_APP_TTT) ttt_reset(s);
     else if (app == RF_APP_CALC) calc_clear(s);
 }
 
+#include "media.h"
 void rf_init(rf_state_t *s, const rf_hw_ops_t *ops, const rf_hw_info_t *info) {
     uint8_t *p = (uint8_t *)s;
     for (unsigned i = 0; i < sizeof(*s); i++) p[i] = 0;
+    reset_gallery();memset(&player,0,sizeof(player));memset(&ringer,0,sizeof(ringer));disk.scanned=disk.songs=disk.pics=disk.incomplete=disk.ringtone_found=0;
     s->theme = RF_THEME_TEAL; s->green_lcd=0;
     s->view = RF_VIEW_LOCK;   /* Time-first lock / Nokia idle screen! */
     s->brightness = 85;
     s->auto_lock_sec = 45;
+    s->volume_100 = 8 * RF_VOLUME_STEP;
     s->torch_level = 10;
+    s->timer_total=s->timer_left=300000u;
     s->pomo_rem_ms = 25u * 60u * 1000u;
     s->calc_new = 1;
     s->rng = 0x2660CAFEu;
@@ -1215,6 +1222,8 @@ static const char *key_name(rf_key_t k) {
         case RF_KEY_3: return "3"; case RF_KEY_4: return "4"; case RF_KEY_5: return "5";
         case RF_KEY_6: return "6"; case RF_KEY_7: return "7"; case RF_KEY_8: return "8";
         case RF_KEY_9: return "9"; case RF_KEY_POWER: return "POWER";
+        case RF_KEY_VOL_UP: return "VOL+";
+        case RF_KEY_VOL_DOWN: return "VOL-";
         default: return "NONE";
     }
 }
@@ -1227,7 +1236,120 @@ static int glide(const rf_state_t *s,int d){
     return d*((t*t*t)/236)/(236*236);
 }
 
+enum { BOOT_MS = 1750, VOLUME_MS = 1350, SLIDE_MS = 140 };
+enum { HOLD_DELAY_MS = 280, HOLD_RAMP_MS = 80 };
+
+/* 8-bit fixed point, including both endpoints. */
+static int smoothstep_ms(uint32_t t, unsigned start, unsigned duration) {
+    if (t <= start) return 0;
+    if (t >= start + duration) return 256;
+    unsigned p = ((t - start) * 256u) / duration;
+    return (int)((p*p*(768u-2*p) + 32768u) >> 16);
+}
+
+/* The meter briefly opens wide, then settles to a narrow indicator.
+   Track width and visibility independently so a new keypress can
+   reverse either motion in place, even during the last fade. */
+static int volume_width(const rf_state_t *s) {
+    if (!s->volume_visible || s->reduced) return 256;
+    unsigned age = s->time_ms - s->volume_changed;
+    if (age >= 440) return 256 - smoothstep_ms(age,440,235);
+    return s->volume_width_from +
+           ((256-s->volume_width_from)*smoothstep_ms(age,0,150) >> 8);
+}
+
+static int volume_alpha(const rf_state_t *s) {
+    if (!s->volume_visible) return 0;
+    if (s->reduced) return 256;
+    unsigned age = s->time_ms - s->volume_changed;
+    unsigned idle = s->time_ms - s->volume_released;
+    if (!s->volume_dir && idle >= VOLUME_MS-190)
+        return 256 - smoothstep_ms(idle,VOLUME_MS-190,190);
+    return s->volume_alpha_from +
+           ((256-s->volume_alpha_from)*smoothstep_ms(age,0,135) >> 8);
+}
+
+void rf_begin_boot(rf_state_t *s, uint32_t now_ms) {
+    s->time_ms = s->last_step_ms = s->last_input_ms = s->boot_at = now_ms;
+    s->booting = 1;
+}
+
+void rf_lock_on_close(rf_state_t *s) {
+    int keep_music = (s->view == RF_VIEW_APP && s->active_app == RF_APP_MUSIC && player.playing);
+    if (!keep_music) s->view = RF_VIEW_LOCK;
+    s->start_open = s->cc_open = s->from_settings = 0;
+    s->app_anim_active = s->menu_anim_active = 0;
+    s->offset = s->offset_y = 0;
+    s->msg_reading = s->dial_calling = 0;
+    s->toast_timer_ms = s->toast_text[0] = 0;
+    s->booting = s->volume_visible = 0;
+    s->volume_dir = 0;
+    s->music_vol_dir = s->pending_tap = 0;
+    s->key_mask = 0;
+}
+
+static int volume_bound(int level) {
+    return level < 0 ? 0 : level > RF_VOLUME_MAX ? RF_VOLUME_MAX : level;
+}
+
+/* After the first step, ease into one hundredth of a step per ms.
+   Measure from the press so missed frames never slow down the sweep. */
+static void volume_hold(rf_state_t *s) {
+    uint32_t age = s->time_ms - s->volume_hold_at;
+    if (age <= HOLD_DELAY_MS) return;
+    uint32_t t = age - HOLD_DELAY_MS;
+    if (t > RF_VOLUME_MAX + HOLD_RAMP_MS) t = RF_VOLUME_MAX + HOLD_RAMP_MS;
+    int travel = t < HOLD_RAMP_MS ? t*t/(2*HOLD_RAMP_MS) : t-HOLD_RAMP_MS/2;
+    s->volume_100 = volume_bound(s->volume_anchor + s->volume_dir*travel);
+}
+
+/* Hundredths of one volume step. A second press starts at the current height. */
+static int volume_level(const rf_state_t *s) {
+    int target = s->volume_100;
+    uint32_t age = s->time_ms - s->volume_changed;
+    if (s->reduced || !s->volume_visible || age >= SLIDE_MS) return target;
+    int left = SLIDE_MS - (int)age;
+    return target + (s->volume_from - target)*left*left/(SLIDE_MS*SLIDE_MS);
+}
+
+enum { DOUBLE_TAP_MS = 300 };
+static void show_cover_volume(rf_state_t *s){
+    if(!player.cover_vol_seen || s->time_ms-player.cover_vol_at>=1400u)player.cover_vol_start=s->time_ms;
+    player.cover_vol_at=s->time_ms;
+    player.cover_vol_seen=player.cover_wake=1;
+}
+static void cover_volume(rf_state_t *s,int dir,int held){
+    s->volume_from=volume_level(s);
+    s->volume_width_from=volume_width(s);
+    s->volume_alpha_from=volume_alpha(s);
+    s->volume_hold_at=held?s->music_vol_down_at:s->time_ms;
+    s->volume_changed=held?s->music_vol_down_at+HOLD_DELAY_MS:s->time_ms;
+    s->volume_released=s->time_ms;
+    s->volume_visible=1;
+    s->volume_dir=held?dir:0;
+    s->volume_anchor=s->volume_100=volume_bound(s->volume_100+dir*RF_VOLUME_STEP);
+    if(held)volume_hold(s);
+    show_cover_volume(s);
+    s->pending_tap=0;
+}
+static void cover_gesture_tick(rf_state_t *s){
+    if(s->cover_closed && s->volume_dir)player.cover_vol_at=s->time_ms;
+    if(!s->cover_closed || !player.playing){
+        s->music_vol_dir=s->pending_tap=0;
+        return;
+    }
+    if(s->music_vol_dir && s->time_ms-s->music_vol_down_at>=HOLD_DELAY_MS){
+        cover_volume(s,s->music_vol_dir,1);
+        s->music_vol_dir=0;
+    }else if(s->pending_tap && !s->music_vol_dir && s->time_ms-s->tap_at>=DOUBLE_TAP_MS){
+        cover_volume(s,s->pending_tap,0);
+    }
+
+}
+
 void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
+    int dir = key == RF_KEY_VOL_UP ? 1 : key == RF_KEY_VOL_DOWN ? -1 : 0;
+    if (dir && is_down && (s->key_mask & (1u << key))) return;
     if (key == RF_KEY_POWER) s->power_down = is_down;
     else if (key > 0 && key < 31) {
         if (is_down) s->key_mask |= (1u << (int)key);
@@ -1236,7 +1358,63 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
     s->last_key = key;
     s->last_key_down = is_down;
     if (is_down) { s->key_events++; s->last_input_ms = s->time_ms; }
-    if (!is_down) return;
+    if (!is_down) {
+#ifdef CLASSIC_STANDALONE
+        if((key==RF_KEY_LEFT && scrub.dir==-1)||(key==RF_KEY_RIGHT && scrub.dir==1))
+            scrub_tick(s,1);
+#endif
+        if (dir && dir == s->music_vol_dir) {
+            cover_gesture_tick(s);
+            if(s->music_vol_dir){
+                s->music_vol_dir=0;
+                if(s->pending_tap==dir){
+                    s->pending_tap=0;
+                    player.cover_vol_seen=0;
+                    music_skip(s,dir,1);
+                    trigger_vibe(s,22);
+                }else{
+                    s->pending_tap=dir;
+                    s->tap_at=s->time_ms;
+                }
+                return;
+            }
+        }
+        if (dir && dir == s->volume_dir) {
+            /* A release can arrive between two frames. Freeze at that instant. */
+            volume_hold(s);
+            s->volume_dir = 0;
+            s->volume_released = s->time_ms;
+        }
+        return;
+    }
+
+    if (s->booting) {
+        /* Holding * during USB startup must not change the selected theme. */
+        if (key != RF_KEY_OK && key != RF_KEY_VOL_UP && key != RF_KEY_VOL_DOWN) return;
+        s->booting = 0;
+    }
+    if (dir) {
+        if(s->cover_closed)show_cover_volume(s);
+        if (player.playing && s->cover_closed) {
+            if(s->volume_dir || s->music_vol_dir)return;
+            if(s->pending_tap && (dir!=s->pending_tap || s->time_ms-s->tap_at>=DOUBLE_TAP_MS))
+                cover_volume(s,s->pending_tap,0);
+            s->music_vol_dir=dir;
+            s->music_vol_down_at=s->time_ms;
+            player.cover_wake=1;
+            return;
+        }
+        if (s->volume_dir) volume_hold(s);
+        s->volume_from = volume_level(s);
+        s->volume_width_from = volume_width(s);
+        s->volume_alpha_from = volume_alpha(s);
+        s->volume_hold_at = s->volume_changed = s->time_ms;
+        s->volume_visible = 1;
+        s->volume_dir = dir;
+        s->volume_100 = volume_bound(s->volume_100 + dir * RF_VOLUME_STEP);
+        s->volume_anchor = s->volume_100;
+        return;
+    }
 
     /* Global quick theme cycle on '*' (except Phone/Keys/Calc) */
     int star_busy = (s->view == RF_VIEW_APP && (s->active_app == RF_APP_KEYS || s->active_app == RF_APP_PHONE || s->active_app == RF_APP_CALC));
@@ -1270,6 +1448,7 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
 
     /* 2. OPEN APPS */
     if (s->view == RF_VIEW_APP) {
+        if(s->active_app>=RF_APP_MUSIC){media_key(s,key);return;}
         if (s->active_app == RF_APP_KEYS) {
             if (key == RF_KEY_RSOFT) { if(s->from_settings)s->active_app=RF_APP_SETTINGS; else s->view=RF_VIEW_HOME; }
             return;
@@ -1346,6 +1525,9 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
                 }
                 break;
             case RF_APP_GAMES:
+                if(key==RF_KEY_DOWN || key==RF_KEY_8)s->games_idx=(s->games_idx+1)%3;
+                if(key==RF_KEY_UP || key==RF_KEY_2)s->games_idx=(s->games_idx+2)%3;
+                if(key==RF_KEY_OK || key==RF_KEY_5 || key==RF_KEY_LSOFT)open_app(s,pocket_games[s->games_idx]);
                 break;
             case RF_APP_SETTINGS:
                 if (key == RF_KEY_UP)   s->settings_idx = (s->settings_idx + 6) % 7;
@@ -1369,7 +1551,13 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
                 }
                 break;
             case RF_APP_SNAKE:
-                if (s->snake_over && (key == RF_KEY_OK || key == RF_KEY_5)) { snake_reset(s); break; }
+                if(key==RF_KEY_OK || key==RF_KEY_5){
+                    if(s->snake_over)snake_reset(s);
+                    else s->snake_paused=!s->snake_paused;
+                    s->snake_tick_ms=s->time_ms;
+                    break;
+                }
+                if(s->snake_paused || s->snake_over)break;
                 if ((key == RF_KEY_RIGHT || key == RF_KEY_6) && s->snake_dir != 2) s->snake_next_dir = 0;
                 if ((key == RF_KEY_DOWN  || key == RF_KEY_8) && s->snake_dir != 3) s->snake_next_dir = 1;
                 if ((key == RF_KEY_LEFT  || key == RF_KEY_4) && s->snake_dir != 0) s->snake_next_dir = 2;
@@ -1409,18 +1597,32 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
                 }
                 break;
             case RF_APP_CLOCK:
-                if (key == RF_KEY_LEFT)  s->clock_mode = (s->clock_mode + 2) % 3;
-                if (key == RF_KEY_RIGHT) s->clock_mode = (s->clock_mode + 1) % 3;
+                if(s->clock_mode==3 && !s->timer_running && (key==RF_KEY_UP || key==RF_KEY_DOWN)){
+                    if(key==RF_KEY_UP && s->timer_total<5940000u)s->timer_total+=60000;
+                    if(key==RF_KEY_DOWN && s->timer_total>60000)s->timer_total-=60000;
+                    s->timer_left=s->timer_total;
+                }
+                if (key == RF_KEY_LEFT)  s->clock_mode = (s->clock_mode + 3) % 4;
+                if (key == RF_KEY_RIGHT) s->clock_mode = (s->clock_mode + 1) % 4;
                 if (key == RF_KEY_OK) {
                     if (s->clock_mode == 1) {
                         if (s->sw_running) { s->sw_accum_ms += s->time_ms - s->sw_start_ms; s->sw_running = 0; }
                         else { s->sw_start_ms = s->time_ms; s->sw_running = 1; }
                     } else if (s->clock_mode == 2) {
+                        if(!s->pomo_rem_ms)s->pomo_rem_ms=1500000u;
+                        s->clock_alert=0;
                         s->pomo_running = !s->pomo_running;
                         s->pomo_last_ms = s->time_ms;
+                    } else if(s->clock_mode==3){
+                        if(!s->timer_left)s->timer_left=s->timer_total;
+                        s->timer_running=!s->timer_running;
+                        s->timer_last=s->time_ms;
+                        s->clock_alert=0;
                     }
                 }
                 if (key == RF_KEY_LSOFT) {
+                    s->clock_alert=0;
+                    if(s->clock_mode==3){s->timer_running=0;s->timer_left=s->timer_total;}
                     if (s->clock_mode == 1) { s->sw_running = 0; s->sw_accum_ms = 0; }
                     if (s->clock_mode == 2) { s->pomo_running = 0; s->pomo_rem_ms = 25u * 60u * 1000u; }
                 }
@@ -1461,15 +1663,15 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
     /* 3. START MENU OVERLAY */
     if (s->start_open) {
         const int n_items = 7;
-        if (key == RF_KEY_LSOFT || key == RF_KEY_RSOFT || key == RF_KEY_HASH) { s->start_open = 0; return; }
+        if (key == RF_KEY_LSOFT || key == RF_KEY_RSOFT || key == RF_KEY_HASH) { s->start_open = 0; s->menu_anim_active = 0; return; }
         if (key == RF_KEY_UP) s->start_idx = (s->start_idx + n_items - 1) % n_items;
         else if (key == RF_KEY_DOWN) s->start_idx = (s->start_idx + 1) % n_items;
         else if (key == RF_KEY_LEFT && s->start_idx == 1) toggle_motion(s, -1);
         else if (key == RF_KEY_RIGHT && s->start_idx == 1) toggle_motion(s, 1);
         else if (key == RF_KEY_OK) {
-            if (s->start_idx == 0) { s->start_open = 0; s->view = RF_VIEW_LOCK; }
+            if (s->start_idx == 0) { s->start_open = 0; s->menu_anim_active = 0; s->view = RF_VIEW_LOCK; }
             else if (s->start_idx == 1) toggle_motion(s, 1);
-            else if (s->start_idx == 2) { s->start_open = 0; s->cc_open = 1; s->cc_idx = 0; }
+            else if (s->start_idx == 2) { s->start_open = 0; s->cc_open = 1; s->cc_idx = 0; s->menu_opened_at = s->time_ms; s->menu_anim_active = !s->reduced; }
             else if (s->start_idx == 3) open_app(s, RF_APP_GAMES);
             else if (s->start_idx == 4) open_app(s, RF_APP_COVER);
             else if (s->start_idx == 5) open_app(s, RF_APP_SYSINFO);
@@ -1484,7 +1686,7 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
     /* 4. CONTROL CENTER OVERLAY */
     if (s->cc_open) {
         const int n_items = 5;
-        if (key == RF_KEY_RSOFT || key == RF_KEY_LSOFT) { s->cc_open = 0; return; }
+        if (key == RF_KEY_RSOFT || key == RF_KEY_LSOFT) { s->cc_open = 0; s->menu_anim_active = 0; return; }
         if (key == RF_KEY_UP) s->cc_idx = (s->cc_idx + n_items - 1) % n_items;
         else if (key == RF_KEY_DOWN) s->cc_idx = (s->cc_idx + 1) % n_items;
         else if (key == RF_KEY_LEFT || key == RF_KEY_RIGHT || key == RF_KEY_OK) {
@@ -1506,7 +1708,7 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
 
     /* 5. HOME SCREEN (Nokia 4x3 grid) */
     if (key == RF_KEY_DIAL) { open_app(s, RF_APP_PHONE); return; }
-    if (key == RF_KEY_LSOFT) { s->start_open = 1; s->start_idx = 0; return; }
+    if (key == RF_KEY_LSOFT) { s->start_open = 1; s->start_idx = 0; s->menu_opened_at = s->time_ms; s->menu_anim_active = !s->reduced; return; }
     if (key == RF_KEY_RSOFT || key == RF_KEY_HASH) { s->view = RF_VIEW_LOCK; return; }
     if(key>=RF_KEY_0 && key<=RF_KEY_9){
         open_app(s,RF_APP_PHONE);
@@ -1517,7 +1719,7 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
     if(key==RF_KEY_LEFT) s->selected=(old+11)%12;
     else if(key==RF_KEY_RIGHT) s->selected=(old+1)%12;
     else if(key==RF_KEY_UP || key==RF_KEY_DOWN) s->selected=(old+(key==RF_KEY_UP?8:4))%12;
-    else if(key==RF_KEY_OK){if(apps95[old]<0){s->cc_open=1;s->cc_idx=0;}else open_app(s,apps95[old]);return;}
+    else if(key==RF_KEY_OK){if(apps95[old]<0){s->cc_open=1;s->cc_idx=0;s->menu_opened_at=s->time_ms;s->menu_anim_active=!s->reduced;}else open_app(s,apps95[old]);return;}
     else return;
     s->offset=glide(s,s->offset)+56*(old%4-s->selected%4);
     s->offset_y=glide(s,s->offset_y)+61*(old/4-s->selected/4);
@@ -1530,6 +1732,31 @@ void rf_tick(rf_state_t *s, uint32_t now_ms) {
     s->time_ms = now_ms;
     s->last_step_ms = now_ms;
     s->frame++;
+    media_tick(s,now_ms);
+    cover_gesture_tick(s);
+    if (s->app_anim_active && now_ms - s->app_opened_at >= 210u) s->app_anim_active = 0;
+    if (s->menu_anim_active && now_ms - s->menu_opened_at >= 180u) s->menu_anim_active = 0;
+    /* Rebase at midnight so date, weekday and clock agree over timer wrap. */
+    if (s->has_clock) {
+        uint32_t midnight = (86400u - (uint32_t)s->base_sec_of_day)*1000u;
+        while (now_ms - s->clock_sync_ms >= midnight) {
+            s->clock_sync_ms += midnight;
+            s->base_sec_of_day=0;
+            s->base_dow=(s->base_dow+1)%7;
+            if (++s->base_day > month_length(s->base_month,s->base_year)) {
+                s->base_day=1;
+                if (++s->base_month>12) { s->base_month=1; ++s->base_year; }
+            }
+            midnight=86400000u;
+        }
+    }
+    if (now_ms - s->boot_at >= BOOT_MS) s->booting = 0;
+    if (s->volume_dir) {
+        volume_hold(s);
+        s->last_input_ms = now_ms;
+    } else if (now_ms - s->volume_released >= VOLUME_MS) {
+        s->volume_visible = 0;
+    }
 
     if (s->toast_timer_ms > 0) {
         s->toast_timer_ms -= (int)dt;
@@ -1548,13 +1775,25 @@ void rf_tick(rf_state_t *s, uint32_t now_ms) {
         }
     }
 
+    if(s->clock_alert && now_ms-s->clock_alert_at>=8000)s->clock_alert=0;
+    if(s->timer_running){
+        unsigned elapsed=now_ms-s->timer_last;
+        s->timer_last=now_ms;
+        if(elapsed>=s->timer_left){
+            s->timer_left=s->timer_running=0;
+            s->clock_alert=1;
+            s->clock_alert_at=now_ms;
+            trigger_vibe(s,350);
+            show_toast(s,"Timer done");
+        }else s->timer_left-=elapsed;
+    }
     if (s->pomo_running) {
         uint32_t pdt = now_ms - s->pomo_last_ms;
         s->pomo_last_ms = now_ms;
         if (pdt >= s->pomo_rem_ms) {
             s->pomo_rem_ms = 0; s->pomo_running = 0;
             trigger_vibe(s, 350);
-            show_toast(s, "Pomodoro Done!");
+            s->clock_alert=2; s->clock_alert_at=now_ms; show_toast(s,"Focus complete");
         } else s->pomo_rem_ms -= pdt;
     }
 
@@ -1569,6 +1808,7 @@ void rf_tick(rf_state_t *s, uint32_t now_ms) {
     }
 
     if (s->view == RF_VIEW_APP && s->active_app == RF_APP_SNAKE) {
+        if(s->cover_closed)s->snake_paused=1;
         uint32_t period = (uint32_t)(165 - (s->snake_score > 70 ? 70 : s->snake_score));
         if (now_ms - s->snake_tick_ms >= period) { s->snake_tick_ms = now_ms; snake_step(s); }
     } else if (s->view == RF_VIEW_APP && s->active_app == RF_APP_TETRIS && !s->tet_over) {
@@ -1581,15 +1821,110 @@ void rf_tick(rf_state_t *s, uint32_t now_ms) {
     }
 }
 
-/* Shared Top Bar (20px) — real wall clock! */
+static void battery_label(const rf_battery_t *b, char *out) {
+    if (b->bars_valid) {
+        out[0]=(char)('0'+(b->bars<0?0:b->bars>4?4:b->bars));
+        out[1]='/'; out[2]='4'; out[3]=' ';
+        out[4]='b'; out[5]='a'; out[6]='r'; out[7]='s'; out[8]=0;
+    } else if (b->raw) {
+        rf_strcpy(out,"Sampling",12);
+    } else {
+        rf_strcpy(out,"--",8);
+    }
+}
+
+static const char *charger_label(const rf_battery_t *b) {
+    if (b->charging) return "Charging";
+    if (!b->usb_online) return b->raw ? "On battery" : "--";
+    switch (b->charger) {
+    case CHGR_SDP: return "USB (SDP)";
+    case CHGR_CDP: return "USB (CDP)";
+    case CHGR_DCP: return "Wall (DCP)";
+    default: return "USB power";
+    }
+}
+
+static const char *trim_message(enum trim_state ts) {
+    switch (ts) {
+    case TRIM_OK: return "eFuse trim OK";
+    case TRIM_BOARD: return "Board trim";
+    case TRIM_PROTECTED: return "Trim guard: locked";
+    case TRIM_BUSY: return "Trim guard: busy";
+    case TRIM_TIMEOUT: return "Trim read timed out";
+    case TRIM_IO: return "Trim ADI write fail";
+    case TRIM_ID: return "Unknown PMIC";
+    default: return "Voltage trend only";
+    }
+}
+
+static const char *gauge_message(const rf_battery_t *b) {
+    if (b->charging) return "Charging";
+    if (b->usb_online && b->mv) return "USB online / mV live";
+    if (b->estimated_ocv) return "Generic 4.2V OCV est.";
+    if (b->estimated) return "Calibrated estimate";
+    if (b->valid) return "Board reading";
+    if (b->mv) return b->average ? "Calibrated voltage" : "Sampling 10s avg...";
+    if (b->raw) {
+        if (!b->average) return "Measuring for 10 seconds";
+        return trim_message(b->trim_status);
+    }
+    switch(b->status) {
+    case GAUGE_TIMEOUT: return "Gauge read timed out";
+    case GAUGE_ID: return "Unknown gauge model";
+    case GAUGE_DISABLED: return "Gauge switched off";
+    case GAUGE_CLOCK: return "Gauge clock off";
+    case GAUGE_RESET: return "Gauge held in reset";
+    case GAUGE_CONFIG: return "Sensor not configured";
+    case GAUGE_WAIT: return "Waiting for sample";
+    case GAUGE_RANGE: return "Invalid sensor reading";
+    default: return "No gauge signal";
+    }
+}
+
+static void draw_battery_icon(const rf_battery_t *b, uint16_t *fb, unsigned w, unsigned h, int bx, int by) {
+    int powered = b->charging || b->usb_online;
+    int bars = b->bars_valid ? (b->bars<0?0:b->bars>4?4:b->bars) : -1;
+    uint32_t color = powered ? 0x58ffae : bars < 0 ? 0xc1dedc :
+        bars==0 ? 0xff746f : bars==1 ? 0xffd276 : 0xf3fffa;
+    stroke_rrect(fb,w,h,bx,by,20,12,2,color,256);
+    fill_rect(fb,w,h,bx+20,by+3,2,6,color,224);
+    if (bars >= 0) {
+        /* Four discrete classic Nokia-style bars (3x8 px, 1 px gap). */
+        for (int i=0;i<4;i++) {
+            int x=bx+2+i*4;
+            if (i<bars) fill_rect(fb,w,h,x,by+2,3,8,color,256);
+            else fill_rect(fb,w,h,x,by+2,3,8,color,42);
+        }
+    } else if (b->raw && !powered) {
+        for (int i=0;i<12;i++) {
+            int step = i<4 ? -2 : i<8 ? i-5 : 2;
+            fill_rect(fb,w,h,bx+4+i,by+5-step*b->trend,1,2,color,256);
+        }
+    } else if (!powered) {
+        fill_rect(fb,w,h,bx+7,by+5,6,2,color,180);
+    }
+    if (powered) {
+        static const uint8_t bolt[]={2,6,12,30,6,12,8};
+        fill_rrect(fb,w,h,bx+6,by+1,8,10,2,0x05251f,256);
+        for (int y=0;y<7;y++) for (int x=0;x<5;x++)
+            if (bolt[y] & (16>>x)) fill_rect(fb,w,h,bx+7+x,by+2+y,1,1,0xc6ff88,256);
+    }
+}
+
+static void draw_battery(const rf_battery_t *b, uint16_t *fb, unsigned w, unsigned h) {
+    draw_battery_icon(b,fb,w,h,213,4);
+}
+
+/* Shared 240 by 20 status bar. */
 static void draw_topbar(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     const rf_palette_t *p = &kPalettes[s->theme];
     fill_rect(fb, w, h, 0, 0, (int)w, 20, p->bar_bg, p->bar_a);
     fill_rect(fb, w, h, 0, 19, (int)w, 1, p->border, 105);
 
-    draw_text_sm(fb,w,h,10,5,"Tigger ka fone    OFFLINE",0xffffff);
+    draw_text_sm(fb,w,h,6,5,"Tigger ka fone",0xffffff);
     char tbuf[8]; fmt_hhmm(s, tbuf);
-    draw_text_sm(fb,w,h,199,5,tbuf,0xffffff);
+    draw_text_sm(fb,w,h,176,5,tbuf,0xffffff);
+    draw_battery(&s->battery,fb,w,h);
 }
 static void bevel(uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b){
  int r=b>=24?13:6;
@@ -1598,16 +1933,64 @@ static void bevel(uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b){
  fill_rrect(fb,w,h,x,y,a,b-2,r,0xdde3ea,256);
  stroke_rrect(fb,w,h,x,y,a,b-2,r,0xffffff,193);
 }
+static void rbevel_panel(uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b,int rad,unsigned fill){
+ (void)rad;
+ fill_rect(fb,w,h,x,y,a,b,fill,256);
+ fill_rect(fb,w,h,x,y,a,1,0xffffff,240);
+ fill_rect(fb,w,h,x,y,1,b,0xffffff,240);
+ fill_rect(fb,w,h,x,y+b-1,a,1,0x3f4e60,240);
+ fill_rect(fb,w,h,x+a-1,y,1,b,0x3f4e60,240);
+}
+static void rbevel_well(uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b,int rad,unsigned fill){
+ (void)rad;
+ fill_rect(fb,w,h,x-1,y-1,a+2,b+2,0x556272,225);
+ fill_rect(fb,w,h,x,y,a,b,fill,256);
+ fill_rect(fb,w,h,x-1,y+b,a+2,1,0xffffff,235);
+ fill_rect(fb,w,h,x+a,y-1,1,b+2,0xffffff,235);
+}
+static void draw_win_frame(const rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b,unsigned ink,unsigned mint){
+ (void)ink; (void)mint;
+ int g=s->green_lcd;
+ unsigned win=g?0xc7dbc9:0xcfd7e0;
+ /* Crisp sharp 90-degree Win95 window chassis matching the secondary deck */
+ fill_rect(fb,w,h,x+3,y+3,a,b,0x000000,95);
+ fill_rect(fb,w,h,x,y,a,b,win,256);
+ fill_rect(fb,w,h,x,y,a,1,0xffffff,245);
+ fill_rect(fb,w,h,x,y,1,b,0xffffff,245);
+ fill_rect(fb,w,h,x+1,y+1,a-2,1,0xffffff,150);
+ fill_rect(fb,w,h,x+1,y+1,1,b-2,0xffffff,150);
+ fill_rect(fb,w,h,x,y+b-1,a,1,0x1d2938,240);
+ fill_rect(fb,w,h,x+a-1,y,1,b,0x1d2938,240);
+ fill_rect(fb,w,h,x+1,y+b-2,a-2,1,0x647282,210);
+ fill_rect(fb,w,h,x+a-2,y+1,1,b-2,0x647282,210);
+}
 static void draw_win_titlebar(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,int x,int y,int a,int b,const char *title){
- (void)s;
- fill_rrect_hgrad(fb,w,h,x,y,a,b,11,s->green_lcd?0x25654a:0x000080,s->green_lcd?0x479775:0x218af1,256);
- banana(fb,w,h,x+6,y+6);
- draw_text_sm(fb,w,h,x+24,y+6,title,0xffffff);
- for(int i=0;i<2;i++){
-   int bx=x+a-37+17*i;
-   bevel(fb,w,h,bx,y+4,15,14);
-   draw_text_sm(fb,w,h,bx+5,y+6,i?"X":"_",0x080828);
+ int g=s->green_lcd;
+ unsigned lcol=g?0x185240:0x0c2461;
+ unsigned rcol=g?0x328564:0x1f6fd0;
+ for(int i=0;i<a-6;i++){
+   unsigned c=c_lerp(lcol,rcol,(i*256)/(a-6));
+   fill_rect(fb,w,h,x+3+i,y+3,1,b-2,c,256);
  }
+ /* Crisp upper sheen + dark Win95 bottom divider */
+ fill_rect(fb,w,h,x+3,y+3,a-6,(b-2)/2,0xffffff,38);
+ fill_rect(fb,w,h,x+3,y+b+1,a-6,1,0x071226,165);
+ /* macOS traffic-light window controls (left) */
+ static const unsigned dots[3]={0xff5f56,0xffbd2e,0x27c93f};
+ static const unsigned rims[3]={0xa82a24,0xa36e0d,0x147a25};
+ for(int i=0;i<3;i++){
+   int dx=x+12+11*i, dy=y+b/2+2;
+   fill_circle(fb,w,h,dx,dy,4,rims[i],230);
+   fill_circle(fb,w,h,dx,dy,3,dots[i],256);
+   px_set(fb,w,h,dx-1,dy-1,c565(0xfff6f2));
+ }
+ /* Centered crisp title with subtle shadow */
+ draw_text_sm_c(fb,w,h,x+a/2+8,y+10,title,0x061024);
+ draw_text_sm_c(fb,w,h,x+a/2+7,y+9,title,0xffffff);
+ /* Win95 crisp mini-bevel chip badge (right) */
+ rbevel_panel(fb,w,h,x+a-22,y+7,14,12,0,0xe2e8f0);
+ fill_rect(fb,w,h,x+a-19,y+10,8,2,lcol,235);
+ fill_rect(fb,w,h,x+a-19,y+13,8,2,rcol,200);
 }
 
 /* Outer 128x160 Cover Screen — BIG live wall clock! */
@@ -1714,55 +2097,463 @@ static void sparkle(uint16_t *fb,unsigned w,unsigned h,int x,int y,int r,unsigne
 }
 /* Seven pixels per figure, with fixed advances so the clock never shifts. */
 static void digits(uint16_t *fb,unsigned w,unsigned h,int cx,int y,const char *hm,int scale,unsigned col){
-    static const unsigned char num[10][11]={
-        {62,127,99,99,99,99,99,99,99,127,62},
-        {12,28,60,108,12,12,12,12,12,63,63},
-        {62,127,99,3,7,14,28,56,112,127,127},
-        {62,127,99,3,30,30,3,3,99,127,62},
-        {6,14,30,54,102,102,127,127,6,6,6},
-        {127,127,96,96,126,127,3,3,99,127,62},
-        {30,62,112,96,126,127,99,99,99,127,62},
-        {127,127,3,7,6,14,12,28,24,24,24},
-        {62,127,99,99,62,62,99,99,99,127,62},
-        {62,127,99,99,99,127,63,3,7,62,60}};
-    int x=cx-17*scale;
-    for(int i=0;i<5;i++){
-        if(i==2){
-            for(int j=3;j<=7;j+=4)fill_rrect(fb,w,h,x,y+j*scale,2*scale,2*scale,scale,col,256);
-            x+=3*scale;
+    int sc=scale>=5?3:scale>=3?2:1;
+    draw_text_big_c(fb,w,h,cx,y+(11*scale-FONT_LG_H*sc)/2,hm,col,sc);
+}
+#include "tape.h"
+int rf_music_active(void){return ringer.playing||(player.playing&&!player.paused);}
+int rf_music_playing(void){return ringer.playing||player.playing;}
+int rf_music_consume_wake(void){int w=player.cover_wake;player.cover_wake=0;return w;}
+int rf_ui_animating(const rf_state_t *s){
+    return s->booting || s->volume_visible || s->app_anim_active || s->menu_anim_active ||
+           (s->view==RF_VIEW_HOME && s->time_ms-s->moved<240u) ||
+           (s->view==RF_VIEW_APP && s->active_app==RF_APP_MUSIC && player.playing && !player.paused);
+}
+static void draw_cover_battery(const rf_state_t *s, uint16_t *fb, unsigned w, unsigned h, int y) {
+    const rf_battery_t *b = &s->battery;
+    if (!b->bars_valid && !b->raw && !b->usb_online) return;
+    int px = (int)w / 2 - 11;
+    fill_rrect(fb, w, h, px - 5, y - 2, 32, 16, 8, 0x05202d, 195);
+    draw_battery_icon(b, fb, w, h, px, y);
+}
+
+static unsigned watch_ms(const rf_state_t *s){
+    return s->sw_accum_ms+(s->sw_running?s->time_ms-s->sw_start_ms:0);
+}
+
+static void time_meter(uint16_t *fb,unsigned w,unsigned h,int x,int y,int width,unsigned pct,unsigned col){
+    for(int i=0;i<20;i++){
+        int a=x+i*width/20,b=x+(i+1)*width/20;
+        fill_rect(fb,w,h,a,y,b-a-1,5,i*5<(int)pct?col:0x345063,256);
+    }
+}
+
+static void clock_cover(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,const char *hm){
+    int g=s->green_lcd;
+    const unsigned mint=g?0x8ef0a8:0x66f0d0,gold=0xffca76;
+    unsigned ink=g?0x0d2b22:0x0c1e38,well=g?0x061b18:0x071224;
+    cover_frame(s,fb,w,h);
+    cover_bar(s,fb,w,h,hm,s->clock_alert?"DONE":"LIVE",0,1);
+    unsigned elapsed=watch_ms(s);
+    int on[]={s->timer_running,s->pomo_running,s->sw_running};
+    int count=on[0]+on[1]+on[2];
+    const char *label[]={"TIMER","FOCUS","STOPWATCH"};
+    unsigned value[]={s->timer_left+999,s->pomo_rem_ms+999,elapsed};
+    unsigned pct[]={s->timer_total?s->timer_left*100/s->timer_total:0,s->pomo_rem_ms/15000,elapsed%60000/600};
+    unsigned colors[]={gold,mint,0x99caff};
+    int done=s->clock_alert;
+    if(done){
+        on[0]=done==1;on[1]=done!=1;on[2]=0;count=1;
+        value[0]=value[1]=0;pct[0]=pct[1]=100;
+    }
+    int y=32;
+    for(int i=0;i<3;i++)if(on[i]){
+        char t[8];fmt_mmss(value[i],t);
+        int height=75/count;
+        cover_win95_bevel(fb,w,h,15,y,98,height-1,1,well);
+        if(count==1){
+            draw_text_sm_c(fb,w,h,64,y+10,label[i],colors[i]);
+            digits(fb,w,h,64,y+28,t,2,0xf5fbff);
+            time_meter(fb,w,h,20,y+60,88,pct[i],colors[i]);
         }else{
-            unsigned n=hm[i]-'0';
-            if(n<10)for(int j=0;j<11;j++)for(int k=0;k<7;k++)
-                if(num[n][j]&(64>>k))fill_rect(fb,w,h,x+k*scale,y+j*scale,scale,scale,col,256);
-            x+=8*scale;
+            draw_text_sm(fb,w,h,19,y+height/2-7,i==2?"SW":i?"FO":"TM",colors[i]);
+            digits(fb,w,h,76,y+height/2-13,t,2,0xf5fbff);
+            fill_rect(fb,w,h,19,y+height-5,pct[i]*90/100,2,colors[i],256);
+        }
+        y+=height;
+    }
+    draw_text_sm_c(fb,w,h,64,110,done?"COMPLETE":count>1?"MULTIPLE ACTIVE":on[2]?"COUNTING UP":"TIME LEFT",ink);
+    cover_win95_bevel(fb,w,h,15,123,98,20,1,g?0xdcead9:0xe4e9ef);
+    if(player.playing && !player.paused){
+        music_meter(fb,w,h,20,139,g?0x217954:0x1f6fd0,ink);
+        draw_text_sm(fb,w,h,53,129,"Playing",ink);
+    }else draw_text_sm_c(fb,w,h,64,129,done?"DONE":"RUNNING",ink);
+}
+
+#include "spidey_art.h"
+static void spidey_line(uint16_t *fb,unsigned w,unsigned h,int x0,int y0,int x1,int y1,
+                        int cx0,int cy0,int cx1,int cy1,unsigned col,int alpha){
+    int dx=x1>x0?x1-x0:x0-x1,dy=y1>y0?y1-y0:y0-y1;
+    int sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy;
+    for(;;){
+        if(x0>=cx0 && x0<cx1 && y0>=cy0 && y0<cy1)px_blend(fb,w,h,x0,y0,col,alpha);
+        if(x0==x1 && y0==y1)break;
+        int e2=2*err;
+        if(e2>-dy){err-=dy;x0+=sx;}
+        if(e2<dx){err+=dx;y0+=sy;}
+    }
+}
+static void draw_spidey(uint16_t *fb,unsigned w,unsigned h,int x,int y,int clip_y0,int clip_y1,unsigned rim,int rim_a){
+    for(int j=0;j<SPIDEY_H;j++){
+        int py=y+j;
+        if(py>=clip_y0 && py<clip_y1 && (unsigned)py<h){
+            for(int i=0;i<SPIDEY_W;i++){
+                if(!spidey_data[j*SPIDEY_W+i])continue;
+                int sx=x+i+1,sy=py+1;
+                if(sy<clip_y1 && (unsigned)sy<h)px_blend(fb,w,h,sx,sy,0x040712,135);
+                if(rim_a>0){
+                    int edge=(i==0||i==SPIDEY_W-1||j==0||j==SPIDEY_H-1||
+                              !spidey_data[j*SPIDEY_W+i-1]||!spidey_data[j*SPIDEY_W+i+1]||
+                              !spidey_data[(j-1)*SPIDEY_W+i]||!spidey_data[(j+1)*SPIDEY_W+i]);
+                    if(edge){
+                        if(i>0 && !spidey_data[j*SPIDEY_W+i-1])px_blend(fb,w,h,x+i-1,py,rim,rim_a);
+                        if(i<SPIDEY_W-1 && !spidey_data[j*SPIDEY_W+i+1])px_blend(fb,w,h,x+i+1,py,rim,rim_a);
+                        if(j>0 && !spidey_data[(j-1)*SPIDEY_W+i])px_blend(fb,w,h,x+i,py-1,rim,rim_a);
+                    }
+                }
+            }
+        }
+    }
+    for(int j=0;j<SPIDEY_H;j++){
+        int py=y+j;
+        if(py<clip_y0 || py>=clip_y1 || (unsigned)py>=h)continue;
+        for(int i=0;i<SPIDEY_W;i++){
+            unsigned idx=spidey_data[j*SPIDEY_W+i];
+            if(!idx)continue;
+            px_set(fb,w,h,x+i,py,c565(spidey_pal[idx]));
         }
     }
 }
-static void render_cover_screen(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
+static void draw_web_corners(uint16_t *fb,unsigned w,unsigned h,int x,int y,int rw,int rh,unsigned col){
+    /* Classic comic curved corner cobwebs (4 spokes + 3 dipped arcs). */
+    static const int sx[4]={8,18,29,39},sy[4]={35,28,18,7};
+    int cx1=x+rw,cy1=y+rh;
+    for(int k=0;k<4;k++){
+        spidey_line(fb,w,h,x,y,x+sx[k],y+sy[k],x,y,cx1,cy1,col,165);
+        spidey_line(fb,w,h,cx1-1,y,cx1-1-sx[k],y+sy[k],x,y,cx1,cy1,col,165);
+    }
+    for(int r=11;r<=31;r+=10){
+        for(int a=0;a<r;a++){
+            int b=r-a;
+            int sag=(a*(r-a))/(r*3+1);
+            int px=a-sag,py=b-sag;
+            if(px>=0 && px<rw && py>=0 && py<rh){
+                px_blend(fb,w,h,x+px,y+py,col,125);
+                px_blend(fb,w,h,cx1-1-px,y+py,col,125);
+            }
+        }
+    }
+}
+static void draw_spidey_scene(uint16_t *fb,unsigned w,unsigned h,int x,int y,int rw,int rh,
+                              int g,unsigned time_ms,int active,int reduced,int is_cover){
+    int pulse=active && ((time_ms/220)&1);
+    int ph=(time_ms/130)&3;
+    int bounce=(active && !reduced)?(ph==1?1:ph==2?2:ph==3?1:0):0;
+    int cx=x+rw/2,yb=y+rh;
+    /* 1. Twilight sky gradient (shifts warm crimson-indigo on alert pulse!) */
+    unsigned top_c=pulse?(g?0x1a0c13:0x1b0920):(g?0x051714:0x061326);
+    unsigned bot_c=pulse?(g?0x4c1d28:0x541b35):(g?0x174d3d:0x1a4670);
+    for(int row=0;row<rh;row++){
+        unsigned c=c_lerp(top_c,bot_c,(row*256)/(rh>1?rh-1:1));
+        fill_rect(fb,w,h,x,y+row,rw,1,c,256);
+    }
+    /* 2. Twinkling pixel stars */
+    static const unsigned char stx[10]={11,28,47,68,84,14,38,61,79,92};
+    static const unsigned char sty[10]={16,12,24,14,19,31,27,29,34,25};
+    for(int i=0;i<10;i++){
+        int sx=x+((int)stx[i]*rw)/104,sy=y+((int)sty[i]*rh)/96;
+        int tw=((time_ms/260)+i)&3;
+        px_blend(fb,w,h,sx,sy,tw==0?0xffffff:(pulse?0xffd2d8:0x9ad8ff),tw==0?235:130);
+    }
+    /* 3. Pulsing comic spotlight rings behind hero */
+    int scy=yb-44;
+    unsigned spot=pulse?0xff3b5c:(g?0x58e6a6:0x38b6ff);
+    unsigned spot2=pulse?0xffb703:(g?0x93f5ca:0x7ce8ff);
+    fill_circle(fb,w,h,cx,scy,is_cover?36:44,spot,pulse?42:26);
+    fill_circle(fb,w,h,cx,scy,is_cover?26:32,spot2,pulse?52:30);
+    fill_circle(fb,w,h,cx,scy,is_cover?17:20,pulse?0xffedd5:0xc2f0ff,pulse?44:22);
+    /* 4. Two-layer NYC skyline canyon framing the minifigure */
+    unsigned back_b=pulse?(g?0x26121a:0x221030):(g?0x092420:0x0b213d);
+    unsigned front_b=g?0x040d0c:0x040914;
+    static const unsigned char bw_pct[8]={0,14,26,38,52,65,78,90};
+    static const unsigned char bh_b[8]={34,44,29,22,25,38,48,31};
+    static const unsigned char bh_f[8]={26,34,18,12,13,20,36,24};
+    for(int i=0;i<8;i++){
+        int bx=x+((int)bw_pct[i]*rw)/100;
+        int bnext=(i<7)?(x+((int)bw_pct[i+1]*rw)/100):(x+rw);
+        int bwid=bnext-bx+1;
+        int bhy=((int)bh_b[i]*rh)/96;
+        fill_rect(fb,w,h,bx,yb-bhy,bwid,bhy,back_b,256);
+        int fhy=((int)bh_f[i]*rh)/96;
+        fill_rect(fb,w,h,bx,yb-fhy,bwid,fhy,front_b,256);
+        /* Warm glowing apartment windows */
+        for(int wy=yb-fhy+4;wy<yb-5;wy+=5){
+            for(int wx=bx+2;wx<bnext-2;wx+=4){
+                if((((wx*7+wy*13+i*5)&7)>3)){
+                    unsigned wc=(((time_ms/480)+wx+wy)&7)==0?0xffe89e:(pulse?0xff9e7d:0xffcb66);
+                    fill_rect(fb,w,h,wx,wy,2,2,wc,210);
+                }
+            }
+        }
+        /* Rooftop antenna spire on side towers */
+        if(i==1 || i==6)fill_rect(fb,w,h,bx+bwid/2,yb-bhy-7,1,7,front_b,256);
+    }
+    /* 5. Curved corner cobwebs + hanging center silk thread */
+    spidey_line(fb,w,h,cx,y,cx,yb-SPIDEY_H+4,x,y,x+rw,yb,g?0x8ae8c0:0x9bd6ff,110);
+    draw_web_corners(fb,w,h,x,y,rw,rh,pulse?0xff8ca0:(g?0x68c4a0:0x6095cc));
+    /* 6. Comic Spider-Sense zing ticks radiating around head when active! */
+    int sy=yb-SPIDEY_H+3-bounce;
+    if(active){
+        int zoff=pulse?2:0;
+        unsigned zcol=pulse?0xffe066:(g?0x9ef5be:0x7ce8ff);
+        int hy=sy+16;
+        spidey_line(fb,w,h,cx-20-zoff,hy-4,cx-27-zoff,hy-8,x,y,x+rw,yb,zcol,240);
+        spidey_line(fb,w,h,cx-21-zoff,hy+2,cx-29-zoff,hy+2,x,y,x+rw,yb,zcol,240);
+        spidey_line(fb,w,h,cx-20-zoff,hy+8,cx-26-zoff,hy+12,x,y,x+rw,yb,zcol,240);
+        spidey_line(fb,w,h,cx+20+zoff,hy-4,cx+27+zoff,hy-8,x,y,x+rw,yb,zcol,240);
+        spidey_line(fb,w,h,cx+21+zoff,hy+2,cx+29+zoff,hy+2,x,y,x+rw,yb,zcol,240);
+        spidey_line(fb,w,h,cx+20+zoff,hy+8,cx+26+zoff,hy+12,x,y,x+rw,yb,zcol,240);
+    }
+    /* 7. Grounded authentic LEGO Spider-Man pixel-art sprite */
+    draw_spidey(fb,w,h,cx-SPIDEY_W/2,sy,y,yb,pulse?0xffd166:0x68d4ff,pulse?185:(active?95:0));
+    /* 8. Animated Win95 LED equalizer bars flanking hero when active */
+    if(active){
+        int bars=is_cover?3:6;
+        int bw=is_cover?2:4,gap=is_cover?4:6;
+        int maxh=is_cover?28:38;
+        int bt=time_ms/85;
+        for(int b=0;b<bars;b++){
+            unsigned hval=((unsigned)((bt*(b+3)+b*17)%11));
+            int bh=4+(int)((hval*(unsigned)maxh)/10u);
+            int lx=x+(is_cover?3:10)+b*gap;
+            int rx=x+rw-(is_cover?5:14)-b*gap;
+            for(int sy_b=0;sy_b<bh;sy_b+=3){
+                unsigned ec=sy_b>maxh*2/3?0xff4d6d:(sy_b>maxh/3?0xffe066:0x39e58c);
+                fill_rect(fb,w,h,lx,yb-4-sy_b,bw,2,ec,235);
+                fill_rect(fb,w,h,rx,yb-4-sy_b,bw,2,ec,235);
+            }
+        }
+    }
+    /* 9. Foreground rooftop parapet ledge (grounds sprite legs cleanly!) */
+    fill_rect(fb,w,h,x,yb-2,rw,2,0x03060f,256);
+    fill_rect(fb,w,h,x,yb-3,rw,1,pulse?0xff4d6d:(g?0x3a8770:0x2b5580),170);
+}
+static void media_icon(uint16_t *fb,unsigned w,unsigned h,int x,int y,int app,int scale);
+static void draw_bolt(uint16_t *fb,unsigned w,unsigned h,int x,int y,unsigned col){
+    /* Crisp 6x9 pixel lightning bolt */
+    fill_rect(fb,w,h,x+3,y,2,2,col,256);
+    fill_rect(fb,w,h,x+2,y+2,2,1,col,256);
+    fill_rect(fb,w,h,x+1,y+3,4,2,col,256);
+    fill_rect(fb,w,h,x+2,y+5,2,1,col,256);
+    fill_rect(fb,w,h,x+1,y+6,2,2,col,256);
+    px_set(fb,w,h,x+1,y+8,c565(col));
+}
+static const char *charge_src_short(const rf_battery_t *b){
+    switch(b->charger){
+    case CHGR_DCP: return "Wall";
+    case CHGR_CDP: return "CDP";
+    case CHGR_SDP: return "USB";
+    default:       return "USB";
+    }
+}
+static void fmt_charge_label(const rf_battery_t *b,char *out){
+    int n=0;
+    if(b->bars_valid){
+        out[n++]='0'+(char)(b->bars<0?0:b->bars>4?4:b->bars);
+        out[n++]='/';out[n++]='4';out[n++]=' ';
+    }
+    const char *src=charge_src_short(b);
+    while(*src && n<22)out[n++]=*src++;
+    out[n]=0;
+}
+static void draw_charging_popup(const rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,int is_cover){
+    const rf_battery_t *b=&s->battery;
+    if(!(b->usb_online || b->charging))return;
+    int g=s->green_lcd;
+    unsigned win=g?0xc7dbc9:0xd4dce6,ink=g?0x0c2c22:0x0b1d38;
+    unsigned well=g?0x08221e:0x0a1c30;
+    unsigned lcol=g?0x0f5c43:0x0b5e42,rcol=g?0x2bb57c:0x22b573;
+    unsigned bar_hi=g?0x72f5b4:0x4ff09d;
+    int anim=s->reduced?0:(int)((s->time_ms/90)%100);
+    char label[24];
+    fmt_charge_label(b,label);
+    if(is_cover){
+        int px=8,py=100,pw=112,ph=42;
+        fill_rect(fb,w,h,px+2,py+2,pw,ph,0x030810,145);
+        cover_win95_bevel(fb,w,h,px,py,pw,ph,0,win);
+        for(int i=0;i<pw-4;i++)fill_rect(fb,w,h,px+2+i,py+2,1,12,c_lerp(lcol,rcol,(i*256)/(pw-4)),256);
+        fill_rect(fb,w,h,px+2,py+2,pw-4,5,0xffffff,32);
+        fill_rect(fb,w,h,px+5,py+6,3,3,0xff5f56,256);
+        fill_rect(fb,w,h,px+10,py+6,3,3,0xffbd2e,256);
+        fill_rect(fb,w,h,px+15,py+6,3,3,0x27c93f,256);
+        draw_text_sm_c(fb,w,h,px+65,py+3,"CHARGING",0xffffff);
+        draw_bolt(fb,w,h,px+7,py+17,0x0f7a49);
+        int bx=px+17,by=py+18,bw=pw-24,bh=8;
+        cover_win95_bevel(fb,w,h,bx,by,bw,bh,1,well);
+        int fillw=b->bars_valid?(((bw-4)*(b->bars<0?0:b->bars>4?4:b->bars))/4):(bw-4);
+        if(b->bars_valid){
+            if(fillw>0)fill_rect(fb,w,h,bx+2,by+2,fillw,bh-4,bar_hi,256);
+            int sx=bx+2+((anim*(fillw>8?fillw-8:1))/100);
+            if(fillw>8)fill_rect(fb,w,h,sx,by+2,6,bh-4,0xffffff,130);
+        }else{
+            int seg=22,sx=bx+2+((anim*(bw-4-seg))/100);
+            fill_rect(fb,w,h,sx,by+2,seg,bh-4,bar_hi,256);
+        }
+        draw_text_sm_c(fb,w,h,px+pw/2,py+29,label,ink);
+        return;
+    }
+    /* Inner 240x320 compact floating Win95 x macOS charging popup (leaves clock & main controls clear!) */
+    int px=26,py=(s->view==RF_VIEW_LOCK)?216:236,pw=188,ph=42;
+    fill_rect(fb,w,h,px+3,py+3,pw,ph,0x030810,130);
+    rbevel_panel(fb,w,h,px,py,pw,ph,0,win);
+    for(int i=0;i<pw-4;i++)fill_rect(fb,w,h,px+2+i,py+2,1,13,c_lerp(lcol,rcol,(i*256)/(pw-4)),256);
+    fill_rect(fb,w,h,px+2,py+2,pw-4,5,0xffffff,34);
+    fill_rect(fb,w,h,px+6,py+6,4,4,0xff5f56,256);
+    fill_rect(fb,w,h,px+12,py+6,4,4,0xffbd2e,256);
+    fill_rect(fb,w,h,px+18,py+6,4,4,0x27c93f,256);
+    draw_text_sm(fb,w,h,px+29,py+3,"Charging",0xffffff);
+    draw_text_sm(fb,w,h,px+pw-8-rf_strlen(charge_src_short(b))*FONT_SM_W,py+3,charge_src_short(b),0xd8ffeb);
+    draw_bolt(fb,w,h,px+9,py+22,0x0f7a49);
+    int bx=px+22,by=py+20,bw=100,bh=14;
+    rbevel_well(fb,w,h,bx,by,bw,bh,0,well);
+    if(b->bars_valid){
+        int bars=b->bars<0?0:b->bars>4?4:b->bars;
+        int fw=((bw-4)*bars)/4;
+        if(fw>0)fill_rect(fb,w,h,bx+2,by+2,fw,bh-4,bar_hi,256);
+        if(fw>10){
+            int sx=bx+2+((anim*(fw-8))/100);
+            fill_rect(fb,w,h,sx,by+2,7,bh-4,0xffffff,135);
+        }
+    }else{
+        int seg=26,sx=bx+2+((anim*(bw-4-seg))/100);
+        fill_rect(fb,w,h,sx,by+2,seg,bh-4,bar_hi,256);
+    }
+    char right[16];
+    if(b->bars_valid){
+        int bars=b->bars<0?0:b->bars>4?4:b->bars;
+        right[0]=(char)('0'+bars);right[1]='/';right[2]='4';right[3]=0;
+    }else{right[0]='O';right[1]='N';right[2]=0;}
+    draw_text_md_c(fb,w,h,px+154,py+20,right,ink);
+}
+static void cover_content(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
     char hm[8],date[24];fmt_hhmm(s,hm);fmt_date(s,date);
-    world(fb,w,h,s->green_lcd?5:2);
+    if(s->ringer_active){
+        int g=s->green_lcd,pulse=(s->time_ms/220)&1;
+        unsigned win=g?0xc7dbc9:0xcfd7e0,well=g?0x061b18:0x07182a,ink=g?0x0c2c22:0x0b1d38;
+        unsigned lcol=pulse?0x8f1022:(g?0x185240:0x0c2461);
+        unsigned rcol=pulse?0xe0243c:(g?0x328564:0x1f6fd0);
+        if(g)world(fb,w,h,5);else fill_rect(fb,w,h,0,0,w,h,0x007e81,256);
+        /* Drop shadow + single crisp Win95 x macOS alert window */
+        fill_rect(fb,w,h,8,8,116,148,0x040b14,120);
+        cover_win95_bevel(fb,w,h,6,6,116,148,0,win);
+        if(pulse)stroke_rrect(fb,w,h,6,6,116,148,0,0xff4d6d,235);
+        /* Gradient titlebar with macOS traffic dots & blinking status LED */
+        for(int i=0;i<112;i++)fill_rect(fb,w,h,8+i,8,1,16,c_lerp(lcol,rcol,(i*256)/112),256);
+        fill_rect(fb,w,h,8,8,112,7,0xffffff,34);
+        fill_circle(fb,w,h,14,16,2,0xff5f56,256);
+        fill_circle(fb,w,h,21,16,2,0xffbd2e,256);
+        fill_circle(fb,w,h,28,16,2,0x27c93f,256);
+        draw_text_sm_c(fb,w,h,73,12,pulse?"RINGING!":hm,0x061024);
+        draw_text_sm_c(fb,w,h,72,11,pulse?"RINGING!":hm,0xffffff);
+        if(s->battery.usb_online||s->battery.charging)draw_bolt(fb,w,h,109,11,0x72f5b4);
+        else fill_circle(fb,w,h,112,16,2,pulse?0xffe066:0x6cf0d6,256);
+        /* Framed dynamic LEGO Spider-Man skyline scene */
+        cover_win95_bevel(fb,w,h,10,27,108,97,1,well);
+        draw_spidey_scene(fb,w,h,12,29,104,93,g,s->time_ms,1,s->reduced,1);
+        if(pulse)stroke_rrect(fb,w,h,10,27,108,97,0,0xff4d6d,230);
+        /* Crisp framed comic ribbon badge (zero collision with corner webs!) */
+        fill_rect(fb,w,h,21,32,86,13,0x030710,160);
+        fill_rect(fb,w,h,20,31,86,13,pulse?0xc82333:(g?0x082720:0x0b1f36),245);
+        stroke_rrect(fb,w,h,20,31,86,13,0,pulse?0xffe066:(g?0x93e6ae:0x6cf0d6),235);
+        draw_text_sm_c(fb,w,h,64,33,pulse?"SPIDEY ALERT":"ALERT ACTIVE",pulse?0xffe066:(g?0x93e6ae:0x6cf0d6));
+        /* Raised bottom badge with user signature: ry@n <3 */
+        cover_win95_bevel(fb,w,h,10,127,108,22,0,pulse?0xffd6db:(g?0xdcead9:0xe4e9ef));
+        if(pulse)stroke_rrect(fb,w,h,11,128,106,20,0,0xc82333,190);
+        fill_rect(fb,w,h,16,136,4,4,pulse?0xc82333:0xff4d6d,256);
+        fill_rect(fb,w,h,108,136,4,4,pulse?0xc82333:0xff4d6d,256);
+        draw_text_sm_c(fb,w,h,64,134,"ry@n <3",pulse?0x8f1022:ink);
+        return;
+    }
+    if(s->timer_running || s->pomo_running || s->sw_running || s->clock_alert){clock_cover(s,fb,w,h,hm);return;}
+    if(player.playing){music_cover(s,fb,w,h,hm);return;}
+    if(s->green_lcd)world(fb,w,h,5);
+    else fill_rect(fb,w,h,0,0,w,h,0x007e81,256);
+    cover_win95_bevel(fb,w,h,4,4,120,18,0,s->green_lcd?0xc7dbc9:0xcfd7e0);
+    cover_bar(s,fb,w,h,hm,"HOME",0,0);
     if(s->green_lcd){
-        fill_rrect(fb,w,h,5,5,118,59,14,0x062634,142);
-        draw_text_sm_c(fb,w,h,64,10,date,0xc7f6cc);
-        digits(fb,w,h,64,26,hm,3,0xfff5cd);
-        sparkle(fb,w,h,48,72,s->reduced?2:2+(s->time_ms/350)%2,0xffffbb);
+        fill_rrect(fb,w,h,5,24,118,59,14,0x062634,142);
+        draw_text_sm_c(fb,w,h,64,29,date,0xc7f6cc);
+        digits(fb,w,h,64,45,hm,3,0xfff5cd);
+        sparkle(fb,w,h,20,95,s->reduced?2:2+(s->time_ms/350)%2,0xffffbb);
+        draw_cover_battery(s,fb,w,h,90);
         int hh,mm,ss;get_clock(s,&hh,&mm,&ss,NULL);
         draw_text_sm_c(fb,w,h,64,145,!s->has_clock?"Thoda sukoon":hh<5||hh>=22?"Ab so jao":hh<11?"Chai ho jaaye?":hh<16?"Thoda aaraam":hh<20?"Shaam ki chai?":"Chaand dekha?",0xe4f5cf);
         return;
     }
-    fill_rrect(fb,w,h,5,7,120,79,12,0x004754,256);
-    fill_rrect(fb,w,h,4,4,120,79,12,0xd4dce9,256);
-    stroke_rrect(fb,w,h,4,4,120,79,12,0xffffff,232);
-    fill_rrect_hgrad(fb,w,h,7,7,114,17,8,0x101790,0x348aff,256);
-    banana(fb,w,h,12,11);
-    draw_text_sm(fb,w,h,28,11,"Clock",0xffffff);
-    for(int i=0;i<3;i++)fill_circle(fb,w,h,94+9*i,15,3,i==0?0x8fffe4:i==1?0xffdf75:0xff97ad,256);
-    digits(fb,w,h,64,29,hm,3,0x082343);
+    cover_win95_bevel(fb,w,h,4,24,120,59,0,0xd4dce9);
+    digits(fb,w,h,64,30,hm,3,0x082343);
     draw_text_sm_c(fb,w,h,64,68,date,0x153859);
     int t=s->reduced?0:(s->time_ms/180)%6;
+    int lift=t>3?6-t:t;
+    sticker(fb,w,h,5,17,102-lift,28);
+    sticker(fb,w,h,11,111,128,26);
+    sparkle(fb,w,h,113,95,2+lift/2,0xfff796);
+    sparkle(fb,w,h,17,130,3-lift/2,0xffffff);
     fill_rrect(fb,w,h,32,137,64,5,2,0x071b30,170);
-    mini(fb,w,h,29,89-(t>3?6-t:t));
+    mini(fb,w,h,29,89-lift);
     draw_text_sm_c(fb,w,h,64,146,"Tigger ka fone",0xfff5c6);
+}
+static void render_cover_screen(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
+    cover_content(s,fb,w,h);
+    if(!s->ringer_active && s->chg_popup && (s->battery.usb_online || s->battery.charging))
+        draw_charging_popup(s,fb,w,h,1);
+    cover_volume_popup(s,fb,w,h);
+    for(int y=0;y<12;y++)for(int x=0;x<12;x++){
+        int alpha=256-4*edge(12,x,y);
+        if(alpha)for(int k=0;k<4;k++)
+            px_blend(fb,w,h,k&1?w-1-x:x,k&2?h-1-y:y,0,alpha);
+    }
+}
+
+static void hero(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,int y){
+    int phase=(s->time_ms/160)%8;
+    int lift=s->reduced?0:(phase>4?8-phase:phase);
+    for(int j=0;j<10;j++){
+        int x=23+(j*83)%195,b=y+9+(j*47)%85; if(s->green_lcd && x<42 && b<133)continue;
+        if(x>42 && x<198)continue;
+        int r=(j%3==0)?4:2;
+        fill_rect(fb,w,h,x-r,b,2*r+1,1,0xffefaa,235);
+        fill_rect(fb,w,h,x,b-r,1,2*r+1,0xffefaa,235);
+    }
+    fill_rrect(fb,w,h,62,y+96,116,9,4,0x002232,124);
+    for(int j=0;j<103;j++)for(int i=0;i<142;i++){
+        unsigned k=tigger_data[j*142+i];
+        if(k)px_set(fb,w,h,49+i,y+j-lift,c565(tigger_colors[k]));
+    }
+}
+static int has_activity(const rf_state_t *s){
+    return (player.playing&&!player.paused)||s->timer_running||s->pomo_running||s->sw_running||s->clock_alert;
+}
+static void activity_bar(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h,int y){
+    int music=player.playing&&!player.paused;
+    unsigned times[]={s->timer_left+999,s->pomo_rem_ms+999,s->sw_accum_ms+s->time_ms-s->sw_start_ms};
+    int active[3],n=0;
+    if(s->timer_running)active[n++]=0;
+    if(s->pomo_running)active[n++]=1;
+    if(s->sw_running)active[n++]=2;
+    int clock=n||s->clock_alert;
+    unsigned mint=s->green_lcd?0xc1f6a8:0x76ffe0;
+    fill_rrect(fb,w,h,8,y,224,24,10,s->green_lcd?0x0a3329:0x07233b,250);
+    stroke_rrect(fb,w,h,8,y,224,24,10,mint,104);
+    if(music){
+        char title[31];
+        track_label(title,clock?15:30,s->reduced?0:player.elapsed);
+        for(int j=0;j<4;j++){
+            int a=4+2*((j*3+(s->reduced?0:s->time_ms/250))%5);
+            fill_rect(fb,w,h,17+j*3,y+17-a,2,a,mint,256);
+        }
+        draw_text_sm(fb,w,h,35,y+7,title,0xfff8e1);
+    }
+    if(clock){
+        int i=s->clock_alert?s->clock_alert-1:active[(s->time_ms/3500)%n];
+        const char *names[]={"Timer","Focus","Watch"};
+        char time[8];fmt_mmss(s->clock_alert?0:times[i],time);
+        unsigned tint=i==0?0xffd680:i==1?mint:0xbad7ff;
+        if(music)fill_rect(fb,w,h,133,y+5,1,14,mint,95);
+        else fill_circle(fb,w,h,21,y+12,3,tint,256);
+        draw_text_sm(fb,w,h,music?144:34,y+7,names[i],tint);
+        draw_text_sm(fb,w,h,192,y+7,time,0xffffff);
+    }
 }
 static void draw_lock_screen(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
     char hm[8],date[24];fmt_hhmm(s,hm);fmt_date(s,date);
@@ -1773,19 +2564,24 @@ static void draw_lock_screen(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
         digits(fb,w,h,120,51,hm,5,0x174f3b);
         digits(fb,w,h,120,48,hm,5,0xfff8df);
         fill_rrect(fb,w,h,30,217,180,35,16,0x021222,170);
-        draw_text_lg_c(fb,w,h,120,227,"Tigger ka fone",0xffedd0);
+        if(!has_activity(s))draw_text_lg_c(fb,w,h,120,227,"Tigger ka fone",0xffedd0);
         fill_rrect(fb,w,h,49,260,142,32,16,0xc5e8cd,256);
         draw_text_md_c(fb,w,h,120,269,"OK se kholo",0x12382c);
         draw_text_sm_c(fb,w,h,120,300,"* se theme badlo",0xb3d3bd);
         return;
     }
-    world(fb+20*w,240,300,0);
     draw_text_sm_c(fb,w,h,120,34,date,0xffffff);
     draw_text_big_c(fb,w,h,121,49,hm,0x003333,3);
     draw_text_big_c(fb,w,h,120,47,hm,0xffffff,3);
-    fill_rrect(fb,w,h,30,217,180,35,16,0x021222,170);
-    draw_text_lg_c(fb,w,h,121,228,"Tigger ka fone",0x002638);
-    draw_text_lg_c(fb,w,h,120,226,"Tigger ka fone",0xffedaa);
+    sticker(fb,w,h,5,26,114,42);
+    sticker(fb,w,h,9,212,112,44);
+    sticker(fb,w,h,11,24,189,40);
+    sticker(fb,w,h,4,214,193,38);
+    sticker(fb,w,h,8,24,266,32);
+    sticker(fb,w,h,15,216,270,32);
+    hero(s,fb,w,h,108);
+    if(!has_activity(s))draw_text_lg_c(fb,w,h,121,228,"Tigger ka fone",0x002638);
+    if(!has_activity(s))draw_text_lg_c(fb,w,h,120,226,"Tigger ka fone",0xffedaa);
     bevel(fb,w,h,52,261,136,30);
     draw_text_md_c(fb,w,h,120,269,"OK se kholo",0x071530);
     draw_text_sm_c(fb,w,h,120,300,"* se theme badlo",0xffffff);
@@ -1835,16 +2631,24 @@ static void widgets(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
         draw_text_sm_c(fb,w,h,92,39,d,0xffad96);
         draw_text_lg_c(fb,w,h,92,53,d+4,0xffffff);
         draw_text_sm_c(fb,w,h,92,76,d+7,0xffffff);
-    }else draw_text_sm_c(fb,w,h,92,57,"RAM",0xffffff);
+    }else draw_text_sm_c(fb,w,h,92,57,"UP",0xffffff);
     scene(fb,w,h,124,27,108,70,16,4);
     int t=s->reduced?0:(s->time_ms/200)%6;
     fill_rrect(fb,w,h,147,87,63,5,2,0x141427,150);
     mini(fb,w,h,143,38-(t>3?6-t:t));
     stroke_rrect(fb,w,h,124,27,108,70,16,0xc1fffd,110);
 }
+#include "media_view.h"
 static void draw_home(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
     static const int ids[]={0,1,2,3,4,5,-1,7,-1,9,10,11};
-    if(s->green_lcd){
+    if(has_activity(s)){
+        char hm[8],date[24];fmt_hhmm(s,hm);fmt_date(s,date);
+        activity_bar(s,fb,w,h,25);
+        scene(fb,w,h,8,53,224,44,12,s->green_lcd?0:4);
+        fill_rrect(fb,w,h,12,57,216,36,10,0x061c26,190);
+        draw_text_lg(fb,w,h,23,67,hm,0xfff5cb);
+        draw_text_sm_c(fb,w,h,161,70,date,0xffffff);
+    }else if(s->green_lcd){
         char hm[8],date[24];fmt_hhmm(s,hm);fmt_date(s,date);
         scene(fb,w,h,8,26,224,71,19,0);
         stroke_rrect(fb,w,h,8,26,224,71,19,0xbcfbc3,110);
@@ -1868,7 +2672,7 @@ static void draw_home(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
             fill_rrect(fb,w,h,x-20,y+1,40,40,13,0x103e37,194);
             stroke_rrect(fb,w,h,x-20,y+1,40,40,13,0xaeefc0,93);
         }
-        if(i==4)flip_icon(fb,w,h,x,y+21);else if(ids[i]<0)draw_app_icon(fb,w,h,apps95[i],x-16,y+(i>=8?14:5),2);
+        if(apps95[i]>=RF_APP_MUSIC)media_icon(fb,w,h,x,y+(i>=8?30:21),apps95[i],2);else if(i==4)flip_icon(fb,w,h,x,y+21);else if(ids[i]<0)draw_app_icon(fb,w,h,apps95[i],x-16,y+(i>=8?14:5),2);
         else sticker(fb,w,h,ids[i],x,y+(i>=8?30:21),i>=8?34:s->green_lcd?36:40);
         if(i<8){
             int on=(x-sx<26 && sx-x<26 && y-sy<30 && sy-y<30);
@@ -1883,232 +2687,341 @@ static void draw_home(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h){
     else bevel(fb,w,h,8,291,72,24);
     banana(fb,w,h,14,298);
     draw_text_md(fb,w,h,30,297,"Start",0x080828);
-    draw_text_sm_c(fb,w,h,131,299,s->selected==11?"Controls":kApps[apps95[s->selected]].name,0x080828);
+    draw_text_sm_c(fb,w,h,131,299,kApps[apps95[s->selected]].name,0x080828);
     draw_text_sm(fb,w,h,194,299,"Lock",0x080828);
+}
+static void draw_ui_switch(uint16_t *fb,unsigned w,unsigned h,int x,int y,int on,unsigned on_col,unsigned off_col){
+    rbevel_well(fb,w,h,x,y,28,14,0,on?on_col:off_col);
+    rbevel_panel(fb,w,h,on?x+14:x+1,y+1,13,12,0,0xeef3f8);
 }
 static void draw_start_menu(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     if (!s->start_open) return;
-    const rf_palette_t *p = &kPalettes[s->theme];
-    int mx = 8, my = 110, mw = 192, mh = 172;
-    fill_rrect(fb, w, h, mx + 3, my + 3, mw, mh, 9, 0x000000, 120);
-    fill_rrect(fb, w, h, mx, my, mw, mh, 9, p->menu_bg, p->menu_a);
-    stroke_rrect(fb, w, h, mx, my, mw, mh, 9, p->border, p->border_a);
-    fill_rrect(fb, w, h, mx + 2, my + 2, 22, mh - 4, 7, p->title_l, 255);
+    int g = s->green_lcd;
+    unsigned ink=g?0x0d2b22:0x0c1e38;
+    unsigned bar_l=g?0x185240:0x0c2461, bar_r=g?0x328564:0x1f6fd0;
+    unsigned mint=g?0x93e6ae:0x6cf0d6, acc=g?0xffca72:0xff87b2;
+    int mx = 8, my = 108, mw = 196, mh = 174;
+    draw_win_frame(s, fb, w, h, mx, my, mw, mh, ink, mint);
+    for(int i=0;i<22;i++){
+        unsigned c=c_lerp(bar_l,bar_r,(i*256)/22);
+        fill_rect(fb, w, h, mx + 3 + i, my + 3, 1, mh - 6, c, 256);
+    }
     const char *v = "KELA";
-    for (int i = 0; v[i]; i++) { char ch[2] = { v[i], 0 }; draw_text_md_c(fb, w, h, mx + 13, my + 53 + i * 17, ch, p->gold); }
+    for (int i = 0; v[i]; i++) { char ch[2] = { v[i], 0 }; draw_text_md_c(fb, w, h, mx + 15, my + 52 + i * 18, ch, acc); }
     const char *labels[7] = { "Lock Screen", s->reduced?"Reduced motion":"Smooth motion", "Control Center", "Games", "Outer display", "Hardware Info", "Exit preview" };
     for (int i = 0; i < 7; i++) {
         int ry = my + 7 + i * 23;
         int sel = (i == s->start_idx);
-        if (sel) {
-            fill_rrect_hgrad(fb, w, h, mx + 28, ry, mw - 34, 21, 7, p->title_r, p->gold, 205);
-            stroke_rrect(fb, w, h, mx + 28, ry, mw - 34, 21, 7, 0xFFFFFF, 145);
-        }
-        if (i == 0) draw_sprite(fb, w, h, kSprClock, mx + 33, ry + 3, 1, 255);
-        else if (i == 1) draw_icon(fb, w, h, icon_themes_rgb, icon_themes_mask, mx + 33, ry + 3, 1);
-        else if (i == 2) draw_sprite(fb, w, h, kSprSliders, mx + 33, ry + 3, 1, 255);
-        else if (i == 3) draw_icon(fb, w, h, icon_snake_rgb, icon_snake_mask, mx + 33, ry + 3, 1);
-        else if (i == 4) draw_icon(fb, w, h, icon_cover_rgb, icon_cover_mask, mx + 33, ry + 3, 1);
-        else if (i == 5) draw_sprite(fb, w, h, kSprChip, mx + 33, ry + 3, 1, 255);
-        else draw_icon(fb, w, h, icon_play_rgb, icon_play_mask, mx + 33, ry + 3, 1);
-        draw_text_sm(fb, w, h, mx + 53, ry + 6, labels[i], sel ? 0x0B1120 : p->text);
-        if (i == 1) draw_text_sm(fb, w, h, mx + mw - 24, ry + 6, "<>", sel ? 0x0B1120 : p->gold);
+        if (sel) rbevel_panel(fb, w, h, mx + 30, ry, mw - 37, 20, 7, bar_r);
+        if (i == 0) draw_sprite(fb, w, h, kSprClock, mx + 34, ry + 2, 1, 255);
+        else if (i == 1) draw_icon(fb, w, h, icon_themes_rgb, icon_themes_mask, mx + 34, ry + 2, 1);
+        else if (i == 2) draw_sprite(fb, w, h, kSprSliders, mx + 34, ry + 2, 1, 255);
+        else if (i == 3) draw_icon(fb, w, h, icon_snake_rgb, icon_snake_mask, mx + 34, ry + 2, 1);
+        else if (i == 4) draw_icon(fb, w, h, icon_cover_rgb, icon_cover_mask, mx + 34, ry + 2, 1);
+        else if (i == 5) draw_sprite(fb, w, h, kSprChip, mx + 34, ry + 2, 1, 255);
+        else draw_icon(fb, w, h, icon_play_rgb, icon_play_mask, mx + 34, ry + 2, 1);
+        draw_text_sm(fb, w, h, mx + 54, ry + 5, labels[i], sel ? 0xffffff : ink);
+        if (i == 1) fill_circle(fb, w, h, mx + mw - 18, ry + 10, 4, s->reduced ? acc : (sel ? 0xffffff : bar_r), 256);
     }
 }
 
 static void draw_control_center(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     if (!s->cc_open) return;
-    const rf_palette_t *p = &kPalettes[s->theme];
+    int g = s->green_lcd;
+    unsigned win=g?0xc7dbc9:0xcfd7e0, ink=g?0x0d2b22:0x0c1e38;
+    unsigned bar_r=g?0x2d8060:0x1f6fd0, card=g?0xdcead9:0xe4e9ef;
+    unsigned mint=g?0x93e6ae:0x6cf0d6, acc=g?0xffca72:0xff87b2;
     int cx = 14, cy = 78, cw = 212, ch = 198;
-    fill_rrect(fb, w, h, cx + 3, cy + 3, cw, ch, 10, 0x000000, 120);
-    fill_rrect(fb, w, h, cx, cy, cw, ch, 10, p->menu_bg, p->menu_a);
-    stroke_rrect(fb, w, h, cx, cy, cw, ch, 10, p->border, p->border_a);
-    draw_win_titlebar(s, fb, w, h, cx, cy, cw, 22, "Ctrl");
+    draw_win_frame(s, fb, w, h, cx, cy, cw, ch, win, mint);
+    draw_win_titlebar(s, fb, w, h, cx, cy, cw, 22, "Control Center");
     const char *rows[5] = { "Brightness", "Rear Torch", "Vibe Pulse", "Motion", "Exit preview" };
     for (int i = 0; i < 5; i++) {
-        int ry = cy + 30 + i * 31;
+        int ry = cy + 31 + i * 31;
         int sel = (i == s->cc_idx);
-        fill_rrect(fb, w, h, cx + 10, ry, cw - 20, 26, 7, sel ? p->title_r : p->tile_bg, sel ? 198 : 212);
-        stroke_rrect(fb, w, h, cx + 10, ry, cw - 20, 26, 7, sel ? p->gold : p->border, sel ? 250 : 90);
-        draw_text_sm(fb, w, h, cx + 18, ry + 8, rows[i], p->text);
+        if (sel) rbevel_panel(fb, w, h, cx + 10, ry, cw - 20, 26, 8, bar_r);
+        else rbevel_panel(fb, w, h, cx + 10, ry, cw - 20, 26, 8, card);
+        draw_text_sm(fb, w, h, cx + 18, ry + 8, rows[i], sel ? 0xffffff : ink);
         if (i == 0) {
-            fill_rrect(fb, w, h, cx + 98, ry + 9, 92, 8, 4, 0x0F172A, 230);
-            fill_rrect_hgrad(fb, w, h, cx + 100, ry + 11, (88 * s->brightness) / 100, 4, 2, p->accent, p->gold, 255);
-        } else if (i == 1) draw_text_sm(fb, w, h, cx + 150, ry + 8, s->torch_on ? "ON" : "OFF", s->torch_on ? p->gold : p->dim);
-        else if (i == 2) draw_text_sm(fb, w, h, cx + 144, ry + 8, "TEST", p->green);
-        else if (i == 3) draw_text_sm(fb, w, h, cx + 96, ry + 8, s->reduced?"Reduced":"Smooth", p->gold);
-        else draw_text_sm(fb, w, h, cx + 144, ry + 8, "REBOOT", p->red);
+            rbevel_well(fb, w, h, cx + 98, ry + 9, 92, 8, 4, g?0x0b241d:0x0d1c30);
+            fill_rrect_hgrad(fb, w, h, cx + 100, ry + 11, (88 * s->brightness) / 100, 4, 2, mint, acc, 255);
+        } else if (i == 1) draw_ui_switch(fb, w, h, cx + 162, ry + 6, s->torch_on, g?0x2e9a6b:0x1f6fd0, g?0x7d9986:0x8b99a8);
+        else if (i == 2) {
+            rbevel_panel(fb, w, h, cx + 148, ry + 5, 42, 16, 6, sel?0xeef4fa:win);
+            draw_text_sm_c(fb, w, h, cx + 169, ry + 8, "TEST", ink);
+        } else if (i == 3) {
+            rbevel_panel(fb, w, h, cx + 130, ry + 5, 60, 16, 6, sel?0xeef4fa:win);
+            draw_text_sm_c(fb, w, h, cx + 160, ry + 8, s->reduced?"Reduced":"Smooth", ink);
+        } else {
+            rbevel_panel(fb, w, h, cx + 138, ry + 5, 52, 16, 6, 0xffe4e7);
+            draw_text_sm_c(fb, w, h, cx + 164, ry + 8, "REBOOT", 0xb82436);
+        }
     }
 }
 
-/* Open App Renderer */
+/* Open App Renderer — Unified Rounded Aqua 95 */
 static void draw_app_view(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     const rf_palette_t *p = &kPalettes[s->theme];
     const rf_app_meta_t *app = &kApps[s->active_app];
 
+    if(s->active_app>=RF_APP_MUSIC){media_view(s,fb,w,h);return;}
+    int g = s->green_lcd;
+    unsigned win=g?0xc7dbc9:0xcfd7e0, card=g?0xddebd9:0xe6ebf1, card_hi=g?0x2c7e5f:0x1f6fd0;
+    unsigned well=g?0x061b18:0x07182a, ink=g?0x0c2c22:0x0b1d38;
+    unsigned mint=g?0x93e6ae:0x6cf0d6, acc=g?0xffca72:0xff87b2, fg=g?0xfff4cf:0xf1fff9;
+    unsigned sub=g?0x2e5546:0x36506e, dim=g?0x456b5b:0x4f6884;
+
     if (s->active_app == RF_APP_COVER) {
-        fill_rrect(fb, w, h, 8, 28, 224, 252, 14, p->win_bg, p->win_a);
-        stroke_rrect(fb, w, h, 8, 28, 224, 252, 14, p->border, p->border_a);
+        draw_win_frame(s, fb, w, h, 8, 28, 224, 252, win, mint);
         draw_win_titlebar(s, fb, w, h, 8, 28, 224, 22, "Cover");
-        draw_text_sm_c(fb, w, h, 120, 56, "Outer display  128 x 160", p->sub);
+        draw_text_sm_c(fb, w, h, 120, 56, "Outer display  128 x 160", sub);
         static uint16_t cov[128 * 160];
         render_cover_screen(s, cov, 128, 160);
         int ox = (240 - 128) / 2, oy = 74;
-        stroke_rrect(fb, w, h, ox - 3, oy - 3, 134, 166, 6, p->gold, 240);
+        rbevel_well(fb, w, h, ox - 2, oy - 2, 132, 164, 6, well);
         for (int y = 0; y < 160; y++)
             for (int x = 0; x < 128; x++) px_set(fb, w, h, ox + x, oy + y, cov[y * 128 + x]);
-        draw_text_sm_c(fb, w, h, 120, 252, "OK se theme badlo", p->sub);
+        draw_text_sm_c(fb, w, h, 120, 252, "OK se theme badlo", sub);
         goto footer;
     }
 
-    fill_rrect(fb, w, h, 8, 28, 228, 260, 14, 0x000000, 95);
-    fill_rrect(fb, w, h, 6, 25, 228, 260, 14, p->win_bg, p->win_a);
-    stroke_rrect(fb, w, h, 6, 25, 228, 260, 14, p->border, p->border_a);
+    draw_win_frame(s, fb, w, h, 6, 25, 228, 259, win, mint);
     draw_win_titlebar(s, fb, w, h, 6, 25, 228, 22, app->short_name);
 
+    if(s->active_app==RF_APP_SNAKE || s->active_app==RF_APP_TTT || s->active_app==RF_APP_2048){
+        int xo=s->active_app==RF_APP_TTT,snake=s->active_app==RF_APP_SNAKE;
+        for(int side=0;side<2;side++){
+            unsigned value=xo?(side?s->ttt_losses:s->ttt_wins):snake?(side?s->snake_best:s->snake_score):(side?s->g2048_best:s->g2048_score);
+            char n[12];rf_utoa_buf(value,n,snake?3:0,10);
+            int x=12+110*side;
+            rbevel_well(fb,w,h,x,52,106,27,5,card);
+            draw_text_sm(fb,w,h,x+7,61,xo?(side?"CPU O":"You X"):(side?"Best":"Score"),xo?(side?0xb82448:card_hi):sub);
+            if(value>=10000)draw_text_sm_c(fb,w,h,x+73,61,n,ink);
+            else draw_text_md_c(fb,w,h,x+76,59,n,ink);
+        }
+        const char *action=xo?(s->ttt_state?"OK  Replay":"OK  Place"):snake?
+            (s->snake_over?"OK  Retry":s->snake_paused?"OK  Resume":"OK  Pause"):(s->g2048_over?"OK  Retry":"Reset");
+        rbevel_panel(fb,w,h,10,288,128,27,6,card);
+        rbevel_panel(fb,w,h,144,288,86,27,6,card);
+        draw_text_md_c(fb,w,h,74,295,action,ink);
+        draw_text_md_c(fb,w,h,187,295,"Back",ink);
+    }
+
     if (s->active_app == RF_APP_PHONE) {
-        scene(fb,w,h,15,54,210,114,17,s->green_lcd?2:3);
-        fill_rrect(fb,w,h,15,174,210,65,17,s->green_lcd?0xfff4da:0xeaffed,255);
+        rbevel_well(fb,w,h,15,54,210,112,0,g?0x0a2e25:0x007c7e);
+        if(g)scene(fb,w,h,16,55,208,110,0,2);
+        else {
+            fill_rect(fb,w,h,16,55,208,110,0x008587,256);
+            draw_sprite(fb,w,h,kSprPhone,80,71,5,256);
+            sticker(fb,w,h,5,48,93,41);
+            sticker(fb,w,h,11,192,129,39);
+            sparkle(fb,w,h,55,140,4,0xffedaa);
+            sparkle(fb,w,h,183,80,4,0xffffff);
+        }
+        rbevel_well(fb,w,h,15,174,210,64,11,g?0xf2f7e4:0xeaf4f3);
         if(s->dial_len) {
             int scale=s->dial_len<=6?3:s->dial_len<=9?2:1;
-            draw_text_big_c(fb,w,h,120,206-8*scale,s->dial_num,0x002332,scale);
-        } else draw_text_md_c(fb,w,h,120,199,"Number daalo",0x002332);
-        draw_text_sm_c(fb,w,h,120,254,s->dial_calling?"Call ke liye stock OS chahiye":"Offline  /  Call nahi lagegi",0xffffff);
-        if(s->green_lcd)fill_rrect(fb,w,h,6,289,228,27,14,0xd1e8d3,256);
-    else bevel(fb,w,h,0,288,240,32);
-        draw_text_md(fb,w,h,12,297,s->dial_calling?"OK":s->dial_len?"Mitao":"",0x001322);
-        draw_text_md(fb,w,h,184,297,"Wapas",0x001322);
+            draw_text_big_c(fb,w,h,120,206-8*scale,s->dial_num,ink,scale);
+        } else draw_text_md_c(fb,w,h,120,199,"Number daalo",ink);
+        rbevel_panel(fb,w,h,26,248,188,22,9,card);
+        draw_text_sm_c(fb,w,h,120,254,s->dial_calling?"Call ke liye stock OS chahiye":"Offline  /  Call nahi lagegi",s->dial_calling?0xb82436:sub);
+        rbevel_panel(fb,w,h,8,289,224,25,11,g?0xd6ebcb:0xdfe7f5);
+        draw_text_sm(fb,w,h,20,297,s->dial_calling?"OK":s->dial_len?"Mitao":"",ink);
+        draw_text_sm_c(fb,w,h,120,297,s->dial_len?"Call":"",ink);
+        draw_text_sm(fb,w,h,220-5*FONT_SM_W,297,"Wapas",ink);
         return;
     } else if (s->active_app == RF_APP_MESSAGES) {
+        static const unsigned avcols[4]={0x4bb9e6,0xe8739c,0x58c78a,0xeab34c};
         if (!s->msg_reading) {
-            draw_text_sm(fb, w, h, 18, 54, "SAMPLE INBOX", p->accent);
+            rbevel_well(fb,w,h,14,53,212,20,7,well);
+            draw_text_sm(fb,w,h,24,59,"INBOX",mint);
+            draw_text_sm(fb,w,h,164,59,"DEMO SMS",0xa4bfd4);
             for (int i = 0; i < 4; i++) {
-                int ry = 72 + i * 46;
-                int sel = (i == s->msg_idx);
-                fill_rrect(fb, w, h, 14, ry, 212, 40, 8, sel ? p->title_r : 0x050911, sel ? 210 : 185);
-                stroke_rrect(fb, w, h, 14, ry, 212, 40, 8, sel ? p->gold : p->border, sel ? 245 : 80);
-                draw_sprite(fb, w, h, kSprMsg, 21, ry + 12, 1, 255);
-                draw_text_md(fb, w, h, 44, ry + 6, kMsgs[i].from, p->text);
-                draw_text_sm(fb, w, h, 44, ry + 23, kMsgs[i].preview, sel ? p->gold : p->sub);
+                int ry = 79 + i * 45, sel = (i == s->msg_idx);
+                rbevel_panel(fb,w,h,14,ry,212,40,9,sel?card_hi:card);
+                fill_circle(fb,w,h,33,ry+20,12,avcols[i],256);
+                char ini[2]={kMsgs[i].from[0],0};
+                draw_text_md_c(fb,w,h,33,ry+14,ini,0xffffff);
+                draw_text_md(fb,w,h,52,ry+7,kMsgs[i].from,sel?0xffffff:ink);
+                draw_text_sm(fb,w,h,52,ry+24,kMsgs[i].preview,sel?mint:sub);
+                if(sel) fill_circle(fb,w,h,214,ry+20,3,acc,256);
             }
-            draw_text_sm_c(fb, w, h, 120, 264, "OK se padho   /   Demo SMS", p->dim);
+            draw_text_sm_c(fb,w,h,120,264,"OK se padho  /  Sample inbox",dim);
         } else {
-            fill_rrect(fb, w, h, 14, 58, 212, 190, 9, 0x050911, 220);
-            stroke_rrect(fb, w, h, 14, 58, 212, 190, 9, p->accent, 190);
-            draw_text_md(fb, w, h, 24, 72, kMsgs[s->msg_idx].from, p->gold);
-            fill_rect(fb, w, h, 24, 92, 192, 1, p->border, 100);
-            draw_text_sm(fb, w, h, 24, 110, kMsgs[s->msg_idx].body1, p->text);
-            draw_text_sm(fb, w, h, 24, 128, kMsgs[s->msg_idx].body2, p->text);
-            draw_text_sm(fb, w, h, 24, 146, kMsgs[s->msg_idx].body3, p->green);
-            draw_text_sm_c(fb, w, h, 120, 264, "OK se inbox mein wapas", p->dim);
+            rbevel_panel(fb,w,h,14,54,212,34,9,card);
+            fill_circle(fb,w,h,33,71,12,avcols[s->msg_idx&3],256);
+            char ini[2]={kMsgs[s->msg_idx].from[0],0};
+            draw_text_md_c(fb,w,h,33,65,ini,0xffffff);
+            draw_text_md(fb,w,h,52,65,kMsgs[s->msg_idx].from,ink);
+            rbevel_well(fb,w,h,14,96,212,140,10,0xf8fbfd);
+            draw_text_sm(fb,w,h,26,114,kMsgs[s->msg_idx].body1,ink);
+            draw_text_sm(fb,w,h,26,134,kMsgs[s->msg_idx].body2,ink);
+            draw_text_sm(fb,w,h,26,158,kMsgs[s->msg_idx].body3,card_hi);
+            rbevel_panel(fb,w,h,142,208,72,18,7,card);
+            draw_text_sm_c(fb,w,h,178,212,"DEMO ONLY",sub);
+            draw_text_sm_c(fb,w,h,120,262,"OK se inbox mein wapas",dim);
         }
     } else if (s->active_app == RF_APP_GAMES) {
-        draw_app_icon(fb,w,h,RF_APP_GAMES,88,66,4);
-        draw_text_md_c(fb,w,h,120,150,"Original games",p->text);
-        draw_text_sm_c(fb,w,h,120,182,"Restart in Nokia OS",p->gold);
-        draw_text_sm_c(fb,w,h,120,199,"to play installed games.",p->sub);
+        const char *names[]={"Pocket Snake","Tic Tac Toe","2048"};
+        const char *tips[]={"Wrap around the edges","Play against Classic","Merge matching tiles"};
+        for(int i=0;i<3;i++){
+            int y=59+66*i,sel=s->games_idx==i;
+            rbevel_panel(fb,w,h,15,y,210,58,8,sel?0x123d56:card);
+            draw_app_icon(fb,w,h,pocket_games[i],24,y+12,2);
+            draw_text_md(fb,w,h,66,y+10,names[i],sel?0xffffff:ink);
+            draw_text_sm(fb,w,h,66,y+34,tips[i],sel?0x91efca:sub);
+        }
+        draw_text_sm_c(fb,w,h,120,263,"UP / DOWN     OK to play",ink);
     } else if (s->active_app == RF_APP_CALC) {
-        char disp[20];
+        char disp[20], expr[24];
         if (s->calc_err) rf_strcpy(disp, "ERR / 0", sizeof(disp));
         else rf_itoa_buf(s->calc_cur, disp);
-        fill_rrect(fb, w, h, 16, 56, 208, 44, 8, 0x050911, 235);
-        stroke_rrect(fb, w, h, 16, 56, 208, 44, 8, p->accent, 210);
         static const char ops[5] = { ' ', '+', '-', 'x', '/' };
-        char opch[2] = { ops[s->calc_op % 5], 0 };
-        draw_text_md(fb, w, h, 24, 64, opch, p->gold);
-        draw_text_lg(fb, w, h, 224 - rf_strlen(disp) * FONT_LG_W - 8, 70, disp, p->text);
-
-        /* Visual keypad legend mapped straight to Nokia physical keys */
+        /* Sunken classic Casio / Win95 LCD with live running expression line */
+        rbevel_well(fb,w,h,16,54,208,48,9,g?0xe2f0d4:0xdff0ec);
+        if (s->calc_op) {
+            rf_itoa_buf(s->calc_acc, expr);
+            int el=rf_strlen(expr);
+            expr[el++]=' '; expr[el++]=ops[s->calc_op % 5]; expr[el]=0;
+            draw_text_sm(fb,w,h,214-el*FONT_SM_W,59,expr,sub);
+            char opch[2] = { ops[s->calc_op % 5], 0 };
+            rbevel_panel(fb,w,h,22,60,20,18,5,card_hi);
+            draw_text_md_c(fb,w,h,32,63,opch,0xffffff);
+        }
+        draw_text_sm(fb,w,h,23,86,"CALC",0x466d66);
+        draw_text_lg(fb,w,h,214-rf_strlen(disp)*FONT_LG_W,72,disp,ink);
         static const char *const krows[4][4] = {
-            {"7","8","9","U:+"}, {"4","5","6","D:-"}, {"1","2","3","R:x"}, {"*:+-","0","#:C","L:/"}
+            {"7","8","9","U:+"}, {"4","5","6","D:-"}, {"1","2","3","R:x"}, {"+/-","0","C","L:/"}
+        };
+        static const rf_key_t kmap[4][4] = {
+            {RF_KEY_7,RF_KEY_8,RF_KEY_9,RF_KEY_UP},
+            {RF_KEY_4,RF_KEY_5,RF_KEY_6,RF_KEY_DOWN},
+            {RF_KEY_1,RF_KEY_2,RF_KEY_3,RF_KEY_RIGHT},
+            {RF_KEY_STAR,RF_KEY_0,RF_KEY_HASH,RF_KEY_LEFT}
         };
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++) {
-                int bx = 18 + c * 52, by = 110 + r * 32;
-                int is_op = (c == 3 || (r == 3 && c != 1));
-                fill_rrect(fb, w, h, bx, by, 47, 27, 6, is_op ? p->title_r : 0x050911, 210);
-                stroke_rrect(fb, w, h, bx, by, 47, 27, 6, is_op ? p->gold : p->border, 150);
-                draw_text_sm_c(fb, w, h, bx + 23, by + 9, krows[r][c], is_op ? p->gold : p->text);
+                int bx = 16 + c * 53, by = 110 + r * 31;
+                int is_op = (c == 3);
+                int is_clr = (r == 3 && c == 2);
+                int is_fn = (r == 3 && c == 0);
+                int held = (s->last_key_down && s->last_key == kmap[r][c]);
+                unsigned kc = is_op ? (g?0xd99b38:0x2b74c9) : is_clr ? 0xe06070 : is_fn ? (g?0xb2d2bc:0xc0cddb) : (g?0xf2f7eb:0xf4f7fb);
+                if (held) rbevel_well(fb,w,h,bx,by,49,25,7,is_op?card_hi:win);
+                else rbevel_panel(fb,w,h,bx,by,49,25,7,kc);
+                draw_text_sm_c(fb,w,h,bx+24,by+(held?9:8),krows[r][c],(is_op||is_clr)?0xffffff:ink);
             }
-        fill_rrect_hgrad(fb, w, h, 18, 240, 204, 24, 10, p->play_l, p->play_r, 255);
-        draw_text_md_c(fb, w, h, 120, 246, "OK = RESULT   LS = DEL", p->play_fg);
-        draw_text_sm_c(fb, w, h, 120, 269, "Use physical keypad!", p->dim);
+        rbevel_panel(fb,w,h,16,238,208,24,9,card_hi);
+        draw_text_sm_c(fb,w,h,120,245,"OK = EQUALS     LS = DEL",0xffffff);
+        draw_text_sm_c(fb,w,h,120,267,"* +/-    # Clear    D-pad ops",dim);
     } else if (s->active_app == RF_APP_CLOCK) {
-        const char *tabs[3] = { "CLOCK", "STOPWATCH", "POMO" };
-        for (int i = 0; i < 3; i++) {
-            int tx = 18 + i * 69, sel = (i == s->clock_mode);
-            fill_rrect(fb, w, h, tx, 56, 65, 20, 7, sel ? p->title_r : 0x050911, sel ? 230 : 175);
-            stroke_rrect(fb, w, h, tx, 56, 65, 20, 7, sel ? p->gold : p->border, sel ? 245 : 85);
-            draw_text_sm_c(fb, w, h, tx + 32, 61, tabs[i], sel ? p->text : p->dim);
+        const char *tabs[]={"Time","Watch","Focus","Timer"};
+        int m=s->clock_mode;
+        unsigned color=m==3?0xffca76:m==1?acc:mint;
+        rbevel_panel(fb,w,h,14,54,212,24,8,card);
+        for(int i=0;i<4;i++){
+            int x=16+i*52;
+            if(i==m)rbevel_panel(fb,w,h,x,56,52,20,7,card_hi);
+            draw_text_sm_c(fb,w,h,x+26,61,tabs[i],i==m?0xffffff:ink);
         }
-        char tbuf[10], sub[28];
-        int active = 1;
-        if (s->clock_mode == 0) {
-            fmt_hhmm(s, tbuf);
-            fmt_date(s, sub);
-        } else if (s->clock_mode == 1) {
-            fmt_mmss(s->sw_accum_ms + (s->sw_running ? (s->time_ms - s->sw_start_ms) : 0), tbuf);
-            rf_strcpy(sub, s->sw_running ? "Running  [OK] Pause" : "Paused  [OK] Start", sizeof(sub));
-            active = s->sw_running;
-        } else {
-            fmt_mmss(s->pomo_rem_ms, tbuf);
-            rf_strcpy(sub, s->pomo_running ? "Focus!  [OK] Pause" : "25m Focus  [OK] Start", sizeof(sub));
-            active = s->pomo_running;
-        }
-        fill_circle(fb, w, h, 120, 152, 56, active ? p->accent : 0x334155, 36);
-        draw_circle_ring(fb, w, h, 120, 152, 58, 54, active ? p->gold : p->border, 220);
-        draw_text_lg_c(fb, w, h, 120, 144, tbuf, p->text);
-        draw_text_sm_c(fb, w, h, 120, 168, s->clock_mode == 0 ? "LIVE" : (active ? "TICKING" : "PAUSED"), active ? p->green : p->dim);
-        draw_text_sm_c(fb, w, h, 120, 228, sub, p->sub);
-        draw_text_sm_c(fb, w, h, 120, 256, "L/R Mode  OK Start  LS Reset", p->dim);
+        int hh,mm,ss;get_clock(s,&hh,&mm,&ss,NULL);
+        unsigned elapsed=watch_ms(s);
+        unsigned value=m==1?elapsed:m==2?s->pomo_rem_ms:s->timer_left;
+        unsigned pct=m==0?ss*100/60:m==1?elapsed%60000/600:m==2?value/15000:value*100/s->timer_total;
+        int running=m==1?s->sw_running:m==2?s->pomo_running:s->timer_running;
+        char t[8],date[24];
+        fmt_date(s,date);
+        if(m)fmt_mmss(value+(m==1?0:999),t);else fmt_hhmm(s,t);
+        rbevel_panel(fb,w,h,14,85,212,137,10,card);
+        rbevel_well(fb,w,h,18,89,204,129,8,well);
+        draw_text_sm_c(fb,w,h,120,97,!m?date:m==1?"STOPWATCH":m==2?"FOCUS  /  25 MIN":"COUNTDOWN",color);
+        digits(fb,w,h,120,118,t,5,fg);
+        time_meter(fb,w,h,30,187,180,pct,color);
+        draw_text_sm_c(fb,w,h,120,201,!m?"SECONDS":running?"RUNNING":!value && m!=1?"COMPLETE":
+            (m==1?value!=0:m==2?value!=1500000:value!=s->timer_total)?"PAUSED":"READY",color);
+        rbevel_panel(fb,w,h,25,230,190,23,9,card_hi);
+        draw_text_sm_c(fb,w,h,120,237,!m?"Left / Right   Switch":running?"OK   Pause":"OK   Start / Resume",0xffffff);
+        draw_text_sm_c(fb,w,h,120,264,!m?"Watch   Focus   Timer":m==3&&!running?"Up/Down min   LS Reset":"LS Reset   L/R Switch",dim);
     } else if (s->active_app == RF_APP_SETTINGS) {
-        const char *labels[7] = { "Motion", "Brightness", "Auto-Lock", "Vibe Motor", "Keypad Test", "Outer display", s->green_lcd?"Theme  Pine":"Theme  Teal 95" };
+        const char *labels[7] = { "Motion", "Brightness", "Auto-Lock", "Vibe Motor", "Keypad Test", "Outer display", "Theme" };
         for (int i = 0; i < 7; i++) {
-            int ry = 54 + i * 29;
-            int sel = (i == s->settings_idx);
-            fill_rrect(fb, w, h, 14, ry, 212, 25, 7, sel ? p->title_r : 0x050911, sel ? 205 : 185);
-            stroke_rrect(fb, w, h, 14, ry, 212, 25, 7, sel ? p->gold : p->border, sel ? 245 : 80);
-            draw_text_sm(fb, w, h, 22, ry + 8, labels[i], p->text);
-            if (i == 0) draw_text_sm(fb, w, h, 108, ry + 8, s->reduced?"Reduced":"Smooth", p->gold);
-            else if (i == 1) {
-                char b[8]; rf_utoa_buf((uint32_t)s->brightness, b, 0, 10);
-                int k = rf_strlen(b); b[k++] = '%'; b[k] = 0;
-                draw_text_sm(fb, w, h, 180, ry + 8, b, p->green);
+            int ry = 53 + i * 30, sel = (i == s->settings_idx);
+            rbevel_panel(fb,w,h,14,ry,212,26,8,sel?card_hi:card);
+            draw_text_sm(fb,w,h,23,ry+8,labels[i],sel?0xffffff:ink);
+            if (i == 0) {
+                draw_ui_switch(fb,w,h,188,ry+6,!s->reduced,mint,g?0x7d9986:0x8b99a8);
+                draw_text_sm(fb,w,h,132,ry+8,s->reduced?"Off":"Smooth",sel?mint:sub);
+            } else if (i == 1) {
+                rbevel_well(fb,w,h,118,ry+10,62,6,3,well);
+                fill_rrect(fb,w,h,119,ry+11,(60*s->brightness)/100,4,2,mint,256);
+                char b[8]; rf_utoa_buf((uint32_t)s->brightness,b,0,10);
+                int k=rf_strlen(b); b[k++]='%'; b[k]=0;
+                draw_text_sm(fb,w,h,188,ry+8,b,sel?0xffffff:ink);
             } else if (i == 2) {
-                const char *al = (s->auto_lock_sec == 0) ? "OFF" : (s->auto_lock_sec == 20 ? "20s" : "45s");
-                draw_text_sm(fb, w, h, 184, ry + 8, al, p->accent);
-            } else draw_text_sm(fb, w, h, 198, ry + 8, ">", p->dim);
+                const char *al=(s->auto_lock_sec==0)?"OFF":(s->auto_lock_sec==20?"20s":"45s");
+                rbevel_well(fb,w,h,176,ry+5,40,16,6,sel?well:win);
+                draw_text_sm_c(fb,w,h,196,ry+8,al,sel?mint:ink);
+            } else if (i == 6) {
+                fill_circle(fb,w,h,158,ry+13,5,g?0x3a9b6f:0x008587,256);
+                draw_text_sm(fb,w,h,168,ry+8,g?"Pine":"Teal 95",sel?0xffffff:ink);
+            } else {
+                rbevel_panel(fb,w,h,182,ry+5,34,16,6,sel?0xf0f5fa:win);
+                draw_text_sm_c(fb,w,h,199,ry+8,"Open",ink);
+            }
         }
-        draw_text_sm_c(fb, w, h, 120, 264, "L/R Adjust  OK Open  RS Home", p->dim);
+        draw_text_sm_c(fb,w,h,120,266,"L/R Adjust   OK Open   RS Back",dim);
     } else if (s->active_app == RF_APP_SNAKE) {
-        char n1[8], n2[8];
-        rf_utoa_buf((uint32_t)s->snake_score, n1, 0, 10);
-        rf_utoa_buf((uint32_t)s->snake_best, n2, 0, 10);
-        draw_text_sm(fb, w, h, 16, 52, "SCORE:", p->sub); draw_text_sm(fb, w, h, 56, 52, n1, p->gold);
-        draw_text_sm(fb, w, h, 134, 52, "BEST:", p->sub); draw_text_sm(fb, w, h, 170, 52, n2, p->green);
-        int cell = 11, ox = 21, oy = 68;
-        fill_rect(fb, w, h, ox - 2, oy - 2, SNAKE_COLS * cell + 4, SNAKE_ROWS * cell + 4, 0x050911, 240);
-        stroke_rrect(fb, w, h, ox - 2, oy - 2, SNAKE_COLS * cell + 4, SNAKE_ROWS * cell + 4, 2, p->accent, 215);
-        for (int gy = 0; gy < SNAKE_ROWS; gy++)
-            for (int gx = 0; gx < SNAKE_COLS; gx++)
-                if ((gx + gy) & 1) fill_rect(fb, w, h, ox + gx * cell, oy + gy * cell, cell, cell, 0xFFFFFF, 12);
-        if (s->theme == RF_THEME_POKEMON) draw_pokeball(fb, w, h, ox + s->snake_food_x * cell + 5, oy + s->snake_food_y * cell + 5, 5, 255);
-        else fill_rrect(fb, w, h, ox + s->snake_food_x * cell + 1, oy + s->snake_food_y * cell + 1, cell - 2, cell - 2, 3, p->red, 255);
-        for (int i = s->snake_len - 1; i >= 0; i--) {
-            uint32_t col = (i == 0) ? p->gold : (s->theme == RF_THEME_GAMEBOY ? 0x92d6af : p->green);
-            fill_rrect(fb, w, h, ox + s->snake_x[i] * cell + 1, oy + s->snake_y[i] * cell + 1, cell - 2, cell - 2, 2, col, 255);
+        /* Games share Classic's Aqua 95 window, palette and controls. */
+        fill_rrect(fb,w,h,8,86,224,164,6,0x233249,95);
+        fill_rrect(fb,w,h,8,84,224,164,6,0x466734,256);
+        fill_rrect(fb,w,h,8,82,224,164,6,0xc6fa69,256);
+        fill_rect(fb,w,h,10,84,220,160,0x568c38,256);
+        for(int row=0;row<13;row++)for(int c=0;c<18;c++){
+            int x=12+c*12,y=86+row*12;
+            fill_rect(fb,w,h,x,y,12,12,(row+c)&1?0x97d951:0xa5df59,256);
+            if((row*31+c*13)%19==5){
+                fill_rect(fb,w,h,x+4,y+6,1,3,0x80bd44,256);
+                fill_rect(fb,w,h,x+6,y+5,1,3,0x80bd44,256);
+            }
         }
-        if (s->snake_over) {
-            fill_rrect(fb, w, h, 44, 120, 152, 54, 8, 0x090D16, 242);
-            stroke_rrect(fb, w, h, 44, 120, 152, 54, 8, p->red, 255);
-            draw_text_lg_c(fb, w, h, 120, 128, "GAME OVER", p->red);
-            draw_text_sm_c(fb, w, h, 120, 152, "OK / 5 Retry", p->text);
+        int fx=18+12*s->snake_food_x,fy=92+12*s->snake_food_y;
+        fill_circle(fb,w,h,fx,fy+2,5,0x548834,180);
+        fill_circle(fb,w,h,fx,fy+1,5,0xc01e48,256);
+        fill_circle(fb,w,h,fx,fy,4,0xff3853,256);
+        fill_rect(fb,w,h,fx-2,fy-2,2,2,fg,256);
+        fill_rect(fb,w,h,fx,fy-6,1,3,0x69352a,256);
+        fill_rrect(fb,w,h,fx+1,fy-6,4,2,1,0x167347,256);
+        for(int shadow=1;shadow>=0;shadow--)for(int i=s->snake_len-1;i>=0;i--){
+            int x=18+s->snake_x[i]*12,y=92+s->snake_y[i]*12+shadow*2;
+            /* Union of equal-width strokes. No per-cell shadows at joints. */
+            unsigned col=shadow?0x77ac41:c_lerp(0x6935ee,0xa45aff,256*i/s->snake_len);
+            if(i+1<s->snake_len){
+                int dx=(s->snake_x[i+1]-s->snake_x[i])*12,dy=(s->snake_y[i+1]-s->snake_y[i])*12;
+                if(dx>=-12 && dx<=12 && dy>=-12 && dy<=12)
+                    fill_rect(fb,w,h,x-4+(dx<0?dx:0),y-4+(dy<0?dy:0),dx?21:9,dy?21:9,col,256);
+            }
+            fill_rrect(fb,w,h,x-4,y-4,9,9,3,col,256);
+            if(!i){
+                int dx=(s->snake_dir==0)-(s->snake_dir==2),dy=(s->snake_dir==1)-(s->snake_dir==3);
+                fill_rrect(fb,w,h,x-6,y-6,13,12,5,shadow?col:0x5023ba,256);
+                if(shadow)continue;
+                fill_rrect(fb,w,h,x-6,y-7,13,12,5,col,256);
+                for(int k=-3;k<=3;k+=6){
+                    int ex=x+2*dx+k*dy,ey=y-1+2*dy+k*dx;
+                    fill_circle(fb,w,h,ex,ey,2,0xffffff,256);
+                    fill_circle(fb,w,h,ex+dx,ey+dy,1,ink,256);
+                }
+            }
         }
-        draw_text_sm_c(fb, w, h, 120, 266, "D-pad/2468  RSOFT Games", p->dim);
+        if(s->snake_over || s->snake_paused){
+            rbevel_panel(fb,w,h,39,137,162,54,5,win);
+            draw_text_lg_c(fb,w,h,120,145,s->snake_over==2?"You win":s->snake_over?"Game over":"Paused",ink);
+            draw_text_sm_c(fb,w,h,120,172,s->snake_over?"OK to retry":"OK to resume",sub);
+        }
+        draw_text_sm_c(fb,w,h,120,257,"D-pad   /   2  4  6  8",sub);
+        return;
     } else if (s->active_app == RF_APP_TETRIS) {
         int cell = 13, ox = 20, oy = 60;
-        fill_rect(fb, w, h, ox - 2, oy - 2, TET_COLS * cell + 4, TET_ROWS * cell + 4, 0x050911, 240);
-        stroke_rrect(fb, w, h, ox - 2, oy - 2, TET_COLS * cell + 4, TET_ROWS * cell + 4, 2, p->accent, 215);
+        rbevel_well(fb, w, h, ox - 2, oy - 2, TET_COLS * cell + 4, TET_ROWS * cell + 4, 6, well);
         for (int y = 0; y < TET_ROWS; y++)
             for (int x = 0; x < TET_COLS; x++)
                 if (s->tet_board[y][x])
@@ -2119,9 +3032,8 @@ static void draw_app_view(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
             int bx = s->tet_x + (c & 3), by = s->tet_y + (c >> 2);
             if (by >= 0) fill_rrect(fb, w, h, ox + bx * cell + 1, oy + by * cell + 1, cell - 2, cell - 2, 2, kTetCols[s->tet_piece], 255);
         }
-        fill_rrect(fb, w, h, 160, 60, 66, 62, 6, 0x050911, 200);
-        stroke_rrect(fb, w, h, 160, 60, 66, 62, 6, p->border, 120);
-        draw_text_sm_c(fb, w, h, 193, 66, "NEXT", p->sub);
+        rbevel_well(fb, w, h, 160, 60, 66, 62, 7, well);
+        draw_text_sm_c(fb, w, h, 193, 66, "NEXT", mint);
         uint16_t nmask = kTetShapes[s->tet_next][0];
         for (int i = 0; i < 4; i++) {
             int c = (nmask >> (i * 4)) & 0xF;
@@ -2130,155 +3042,202 @@ static void draw_app_view(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
         char n1[12], n2[12];
         rf_utoa_buf((uint32_t)s->tet_score, n1, 0, 10);
         rf_utoa_buf((uint32_t)s->tet_lines, n2, 0, 10);
-        draw_text_sm(fb, w, h, 164, 138, "SCORE", p->sub); draw_text_md(fb, w, h, 164, 152, n1, p->gold);
-        draw_text_sm(fb, w, h, 164, 180, "LINES", p->sub); draw_text_md(fb, w, h, 164, 194, n2, p->green);
-        draw_text_sm(fb, w, h, 164, 224, "OK Rot", p->dim);
-        draw_text_sm(fb, w, h, 164, 238, "8 Drop", p->dim);
+        draw_text_sm(fb, w, h, 164, 138, "SCORE", sub); draw_text_md(fb, w, h, 164, 152, n1, ink);
+        draw_text_sm(fb, w, h, 164, 180, "LINES", sub); draw_text_md(fb, w, h, 164, 194, n2, card_hi);
+        draw_text_sm(fb, w, h, 164, 224, "OK Rot", dim);
+        draw_text_sm(fb, w, h, 164, 238, "8 Drop", dim);
         if (s->tet_over) {
             fill_rrect(fb, w, h, 26, 130, 118, 52, 8, 0x090D16, 242);
             stroke_rrect(fb, w, h, 26, 130, 118, 52, 8, p->red, 255);
             draw_text_md_c(fb, w, h, 85, 140, "STACK FULL", p->red);
             draw_text_sm_c(fb, w, h, 85, 160, "OK Retry", p->text);
         }
-        draw_text_sm_c(fb, w, h, 120, 266, "4/6 Move  5 Rot  RS Games", p->dim);
+        draw_text_sm_c(fb, w, h, 120, 266, "4/6 Move  5 Rot  RS Games", dim);
     } else if (s->active_app == RF_APP_2048) {
-        char n1[12], n2[12];
-        rf_utoa_buf((uint32_t)s->g2048_score, n1, 0, 10);
-        rf_utoa_buf((uint32_t)s->g2048_best, n2, 0, 10);
-        draw_text_sm(fb, w, h, 18, 54, "SCORE:", p->sub); draw_text_sm(fb, w, h, 58, 54, n1, p->gold);
-        draw_text_sm(fb, w, h, 132, 54, "BEST:", p->sub); draw_text_sm(fb, w, h, 166, 54, n2, p->green);
-        int ox = 28, oy = 70, sz = 44, gap = 4;
-        fill_rrect(fb, w, h, ox - 4, oy - 4, 4 * sz + 3 * gap + 8, 4 * sz + 3 * gap + 8, 8, 0x050911, 235);
-        stroke_rrect(fb, w, h, ox - 4, oy - 4, 4 * sz + 3 * gap + 8, 4 * sz + 3 * gap + 8, 8, p->border, 150);
-        for (int y = 0; y < 4; y++)
-            for (int x = 0; x < 4; x++) {
-                uint16_t v = s->g2048[y][x];
-                uint32_t bg = 0x1E293B, fg = p->text;
-                if (v == 2) { bg = 0xE2E8F0; fg = 0x0F172A; }
-                else if (v == 4) { bg = 0xFDE68A; fg = 0x0F172A; }
-                else if (v == 8) { bg = 0xFB923C; fg = 0xFFFFFF; }
-                else if (v == 16) { bg = 0xF97316; fg = 0xFFFFFF; }
-                else if (v == 32) { bg = 0xFB7185; fg = 0xFFFFFF; }
-                else if (v == 64) { bg = 0xEF4444; fg = 0xFFFFFF; }
-                else if (v >= 128) { bg = 0xFACC15; fg = 0x0F172A; }
-                int px = ox + x * (sz + gap), py = oy + y * (sz + gap);
-                fill_rrect(fb, w, h, px, py, sz, sz, 6, bg, 255);
-                if (v) {
-                    char vb[8]; rf_utoa_buf(v, vb, 0, 10);
-                    if (v < 100) draw_text_md_c(fb, w, h, px + sz / 2, py + 15, vb, fg);
-                    else draw_text_sm_c(fb, w, h, px + sz / 2, py + 17, vb, fg);
-                }
-            }
-        draw_text_sm_c(fb, w, h, 120, 266, s->g2048_over ? "OK Retry  RS Games" : "D-pad Slide  LS Reset", p->dim);
-    } else if (s->active_app == RF_APP_TTT) {
-        char wb[8], lb[8];
-        rf_utoa_buf((uint32_t)s->ttt_wins, wb, 0, 10);
-        rf_utoa_buf((uint32_t)s->ttt_losses, lb, 0, 10);
-        draw_text_sm(fb, w, h, 26, 56, "YOU(X):", p->green); draw_text_sm(fb, w, h, 74, 56, wb, p->gold);
-        draw_text_sm(fb, w, h, 134, 56, "CPU(O):", p->red); draw_text_sm(fb, w, h, 182, 56, lb, p->text);
-        int ox = 42, oy = 76, sz = 48, gap = 6;
-        for (int i = 0; i < 9; i++) {
-            int cx = i % 3, cy = i / 3;
-            int px = ox + cx * (sz + gap), py = oy + cy * (sz + gap);
-            int sel = (i == s->ttt_cur);
-            fill_rrect(fb, w, h, px, py, sz, sz, 8, sel ? p->title_r : 0x050911, sel ? 220 : 210);
-            stroke_rrect(fb, w, h, px, py, sz, sz, 8, sel ? p->gold : p->border, sel ? 255 : 130);
-            if (s->ttt[i] == 1) draw_text_big_c(fb, w, h, px + sz / 2, py + 8, "X", p->green, 2);
-            else if (s->ttt[i] == 2) draw_text_big_c(fb, w, h, px + sz / 2, py + 8, "O", p->red, 2);
+        static const unsigned tiles[]={0xe6edf6,0xb3eee5,0x98ccff,0xc6beff,0xffc2cb,0xffdc91,
+            0x146e70,0x235eae,0x6651ad,0xb53959,0x994f0d};
+        fill_rrect(fb,w,h,30,84,180,179,5,0x233249,105);
+        rbevel_well(fb,w,h,31,82,178,178,3,g?0x145446:0x007b7e);
+        for(int i=0;i<16;i++){
+            unsigned v=s->g2048[i/4][i%4];
+            int x=35+43*(i%4),y=86+43*(i/4);
+            if(!v){rbevel_well(fb,w,h,x,y,41,41,3,g?0x266957:0x14666b);continue;}
+            int level=0;
+            for(unsigned t=v;t>2 && level<10;t>>=1)level++;
+            rbevel_panel(fb,w,h,x,y,41,41,4,tiles[level]);
+            char n[8];rf_utoa_buf(v,n,0,10);
+            unsigned color=level<6?ink:0xffffff;
+            if(v>=1000)draw_text_sm_c(fb,w,h,x+20,y+16,n,color);
+            else if(v>=100)draw_text_md_c(fb,w,h,x+20,y+14,n,color);
+            else draw_text_lg_c(fb,w,h,x+20,y+12,n,color);
         }
-        const char *st = s->ttt_state == 1 ? "YOU WIN! [OK]" : (s->ttt_state == 2 ? "CPU WINS! [OK]" : (s->ttt_state == 3 ? "DRAW! [OK]" : "D-pad + OK Place"));
-        draw_text_sm_c(fb, w, h, 120, 248, st, s->ttt_state ? p->gold : p->sub);
-        draw_text_sm_c(fb, w, h, 120, 266, "RSOFT Back to Games", p->dim);
+        draw_text_sm_c(fb,w,h,120,265,s->g2048_over?"No moves left":"D-pad to slide",sub);
+        return;
+    } else if (s->active_app == RF_APP_TTT) {
+        fill_rrect(fb,w,h,30,84,180,179,5,0x233249,105);
+        rbevel_well(fb,w,h,31,82,178,178,3,g?0x145446:0x007b7e);
+        for(int i=0;i<9;i++){
+            int x=35+57*(i%3),y=86+57*(i/3),sel=i==s->ttt_cur&&!s->ttt_state;
+            unsigned bg=sel?card_hi:((i&1)?0xcadbee:card);
+            rbevel_panel(fb,w,h,x,y,55,55,4,bg);
+            if(sel)stroke_rrect(fb,w,h,x+5,y+5,45,45,2,0xffffff,200);
+            if(s->ttt[i]==1){
+                for(int j=-12;j<=12;j++){
+                    fill_rect(fb,w,h,x+25+j,y+25+j,5,5,sel?0xffffff:card_hi,256);
+                    fill_rect(fb,w,h,x+25-j,y+25+j,5,5,sel?0xffffff:card_hi,256);
+                }
+            }else if(s->ttt[i]==2){
+                fill_circle(fb,w,h,x+27,y+27,16,sel?0xffdfaa:0xb82448,256);
+                fill_circle(fb,w,h,x+27,y+27,10,bg,256);
+            }
+        }
+        const char *st=s->ttt_state==1?"You win!":s->ttt_state==2?"Classic wins":s->ttt_state?"Draw":"Your turn";
+        draw_text_sm_c(fb,w,h,120,265,st,ink);
+        return;
     } else if (s->active_app == RF_APP_TORCH) {
-        const char *modes[3] = { "STEADY", "PULSE", "MORSE SOS" };
-        fill_circle(fb, w, h, 120, 112, s->torch_on ? 44 : 30, s->torch_on ? 0xFDE047 : 0x334155, s->torch_on ? 95 : 140);
-        fill_circle(fb, w, h, 120, 112, 24, s->torch_on ? 0xFEF08A : 0x1E293B, 255);
-        draw_sprite(fb, w, h, kSprTorch, 104, 96, 2, 255);
-        draw_text_lg_c(fb, w, h, 120, 164, s->torch_on ? "TORCH ON" : "TORCH OFF", s->torch_on ? p->gold : p->sub);
-        char lv[16] = "Level: "; char n[8]; rf_utoa_buf((uint32_t)s->torch_level, n, 0, 10);
-        int k = 7; for (int i = 0; n[i]; i++) lv[k++] = n[i]; lv[k++] = '/'; lv[k++] = '1'; lv[k++] = '5'; lv[k] = 0;
-        draw_text_md_c(fb, w, h, 120, 190, lv, p->text);
-        fill_rrect(fb, w, h, 40, 210, 160, 12, 6, 0x050911, 220);
-        fill_rrect_hgrad(fb, w, h, 42, 212, (156 * s->torch_level) / 15, 8, 4, p->accent, p->gold, 255);
-        draw_text_sm_c(fb, w, h, 120, 232, modes[s->torch_mode], p->accent);
-        draw_text_sm_c(fb, w, h, 120, 252, "ADI Reg: 0x40608DF4", p->dim);
-        draw_text_sm_c(fb, w, h, 120, 266, "OK On/Off  U/D Lvl  LS Mode", p->sub);
+        const char *modes[3] = { "Steady", "Pulse", "SOS" };
+        rbevel_well(fb,w,h,64,56,112,96,16,well);
+        if (s->torch_on) {
+            fill_circle(fb,w,h,120,104,42,0xffe47a,52);
+            fill_circle(fb,w,h,120,104,32,0xffe985,105);
+        }
+        fill_circle(fb,w,h,120,104,24,s->torch_on?0xfff1a8:0x1b3046,256);
+        stroke_rrect(fb,w,h,96,80,48,48,24,s->torch_on?0xfff4bd:mint,190);
+        draw_sprite(fb,w,h,kSprTorch,104,88,2,255);
+        rbevel_panel(fb,w,h,68,160,104,24,10,s->torch_on?card_hi:card);
+        draw_text_md_c(fb,w,h,120,166,s->torch_on?"ON":"OFF",s->torch_on?0xffffff:ink);
+        char lv[16]; rf_utoa_buf((uint32_t)s->torch_level,lv,0,10);
+        int k=rf_strlen(lv); lv[k++]='/'; lv[k++]='1'; lv[k++]='5'; lv[k]=0;
+        draw_text_sm(fb,w,h,26,192,"Power",sub);
+        draw_text_sm(fb,w,h,188,192,lv,ink);
+        rbevel_well(fb,w,h,26,207,188,10,5,well);
+        fill_rrect_hgrad(fb,w,h,28,209,(184*s->torch_level)/15,6,3,mint,acc,255);
+        for (int i = 0; i < 3; i++) {
+            int tx = 26 + i * 64, sel = (i == s->torch_mode);
+            rbevel_panel(fb,w,h,tx,227,60,21,8,sel?card_hi:card);
+            draw_text_sm_c(fb,w,h,tx+30,233,modes[i],sel?0xffffff:ink);
+        }
+        draw_text_sm_c(fb,w,h,120,261,"OK Toggle   U/D Level   LS Mode",dim);
     } else if (s->active_app == RF_APP_VIBE) {
-        const char *modes[3] = { "TAP (90ms)", "DOUBLE (220ms)", "STRONG (350ms)" };
+        const char *modes[3] = { "Tap", "Double", "Strong" };
         int jitter = s->vibe_active ? (((int)s->frame & 1) ? 4 : -4) : 0;
-        fill_rrect(fb, w, h, 70 + jitter, 80, 100, 74, 14, s->vibe_active ? p->accent : 0x1E293B, 235);
-        stroke_rrect(fb, w, h, 70 + jitter, 80, 100, 74, 14, p->gold, 220);
-        draw_sprite(fb, w, h, kSprVibe, 96 + jitter, 93, 3, 255);
-        draw_text_lg_c(fb, w, h, 120, 168, s->vibe_active ? "BUZZING!" : "READY", s->vibe_active ? p->gold : p->text);
-        draw_text_md_c(fb, w, h, 120, 198, modes[s->vibe_mode], p->accent);
-        draw_text_sm_c(fb, w, h, 120, 234, "SC2720 LDO_VIBR 0x40608E00", p->dim);
-        draw_text_sm_c(fb, w, h, 120, 262, "OK Buzz  L/R Mode  RS Back", p->sub);
+        rbevel_well(fb,w,h,56,56,128,100,16,well);
+        for (int r = 3; r >= 1; r--)
+            draw_circle_ring(fb,w,h,120+jitter,106,22+r*9,20+r*9,s->vibe_active?acc:0x223b56,s->vibe_active?165:220);
+        fill_circle(fb,w,h,120+jitter,106,24,s->vibe_active?acc:0x1b3f5e,256);
+        draw_sprite(fb,w,h,kSprVibe,96+jitter,82,3,255);
+        rbevel_panel(fb,w,h,64,164,112,24,10,s->vibe_active?card_hi:card);
+        draw_text_md_c(fb,w,h,120,170,s->vibe_active?"BUZZING":"READY",s->vibe_active?0xffffff:ink);
+        for (int i = 0; i < 3; i++) {
+            int tx = 26 + i * 64, sel = (i == s->vibe_mode);
+            rbevel_panel(fb,w,h,tx,202,60,22,8,sel?card_hi:card);
+            draw_text_sm_c(fb,w,h,tx+30,208,modes[i],sel?0xffffff:ink);
+        }
+        draw_text_sm_c(fb,w,h,120,240,"SC2720 LDO_VIBR  0x40608E00",sub);
+        draw_text_sm_c(fb,w,h,120,261,"OK Buzz   L/R Mode   RS Back",dim);
     } else if (s->active_app == RF_APP_KEYS) {
-        const struct { rf_key_t k; const char *lbl; } grid[18] = {
+        const struct { rf_key_t k; const char *lbl; } grid[21] = {
             {RF_KEY_LSOFT,"LS"}, {RF_KEY_UP,"UP"},   {RF_KEY_RSOFT,"RS"},
             {RF_KEY_LEFT,"LF"},  {RF_KEY_OK,"OK"},   {RF_KEY_RIGHT,"RT"},
             {RF_KEY_DIAL,"CL"},  {RF_KEY_DOWN,"DN"}, {RF_KEY_POWER,"PW"},
             {RF_KEY_1,"1"},      {RF_KEY_2,"2"},     {RF_KEY_3,"3"},
             {RF_KEY_4,"4"},      {RF_KEY_5,"5"},     {RF_KEY_6,"6"},
             {RF_KEY_7,"7"},      {RF_KEY_8,"8"},     {RF_KEY_9,"9"},
+            {RF_KEY_STAR,"*"},   {RF_KEY_0,"0"},     {RF_KEY_HASH,"#"},
         };
-        for (int i = 0; i < 18; i++) {
+        rbevel_well(fb,w,h,22,52,196,190,11,g?0xaec6b2:0xb4c0ce);
+        for (int i = 0; i < 21; i++) {
             int c = i % 3, r = i / 3;
-            int kx = 32 + c * 62, ky = 56 + r * 26;
+            int kx = 32 + c * 60, ky = 60 + r * 25;
             int down = (grid[i].k == RF_KEY_POWER) ? s->power_down : (int)((s->key_mask >> (int)grid[i].k) & 1u);
-            fill_rrect(fb, w, h, kx, ky, 52, 21, 5, down ? p->gold : 0x050911, down ? 255 : 210);
-            stroke_rrect(fb, w, h, kx, ky, 52, 21, 5, down ? 0xFFFFFF : p->border, 170);
-            draw_text_sm_c(fb, w, h, kx + 26, ky + 6, grid[i].lbl, down ? 0x0B1120 : p->text);
-        }
-        const struct { rf_key_t k; const char *lbl; } bot[3] = { {RF_KEY_STAR,"*"}, {RF_KEY_0,"0"}, {RF_KEY_HASH,"#"} };
-        for (int i = 0; i < 3; i++) {
-            int kx = 32 + i * 62, ky = 212;
-            int down = ((s->key_mask >> (int)bot[i].k) & 1u) != 0;
-            fill_rrect(fb, w, h, kx, ky, 52, 21, 5, down ? p->gold : 0x050911, down ? 255 : 210);
-            stroke_rrect(fb, w, h, kx, ky, 52, 21, 5, down ? 0xFFFFFF : p->border, 170);
-            draw_text_sm_c(fb, w, h, kx + 26, ky + 6, bot[i].lbl, down ? 0x0B1120 : p->text);
+            if (down) rbevel_well(fb,w,h,kx,ky,54,20,6,card_hi);
+            else rbevel_panel(fb,w,h,kx,ky,54,20,6,card);
+            draw_text_sm_c(fb,w,h,kx+27,ky+(down?6:5),grid[i].lbl,down?0xffffff:ink);
         }
         char lb[32] = "Last: "; const char *kn = key_name(s->last_key);
         int k = 6; for (int i = 0; kn[i] && k < 30; i++) lb[k++] = kn[i]; lb[k] = 0;
-        draw_text_sm_c(fb, w, h, 120, 244, lb, p->gold);
-        draw_text_sm_c(fb, w, h, 120, 264, "Right key se wapas", p->dim);
+        rbevel_well(fb,w,h,56,247,128,17,7,card);
+        draw_text_sm_c(fb,w,h,120,251,lb,card_hi);
+        draw_text_sm_c(fb,w,h,120,268,"Right softkey se wapas",dim);
     } else if (s->active_app == RF_APP_SYSINFO) {
-        char hbuf[16];
-        draw_text_md(fb, w, h, 16, 56, "Nokia 2660 Flip", p->gold);
-        draw_text_sm(fb, w, h, 16, 74, "Unisoc T107 / UMS9117", p->sub);
-        fill_rect(fb, w, h, 16, 89, 208, 1, p->border, 110);
+        rbevel_well(fb,w,h,12,51,216,226,10,well);
+        char hbuf[24], tbuf[12];
+        draw_text_md(fb, w, h, 20, 56, "Nokia 2660 Flip", p->gold);
+        draw_text_sm(fb, w, h, 20, 72, "Unisoc T107 / UMS9117", mint);
+        fill_rect(fb, w, h, 20, 84, 200, 1, 0x2e4b65, 160);
         rf_utoa_buf(s->info.chip_id, hbuf, 8, 16);
-        draw_text_sm(fb, w, h, 16, 98,  "Chip ID : 0x", p->dim); draw_text_sm(fb, w, h, 88, 98, hbuf, p->text);
+        draw_text_sm(fb, w, h, 20, 91,  "Chip ID : 0x", 0x93b2cb); draw_text_sm(fb, w, h, 92, 91, hbuf, fg);
         rf_utoa_buf(s->info.lcd_id, hbuf, 8, 16);
-        draw_text_sm(fb, w, h, 16, 114, "LCD ID  : 0x", p->dim); draw_text_sm(fb, w, h, 88, 114, hbuf, p->text);
-        draw_text_sm(fb, w, h, 16, 130, "DRAM    : 0x80100000", p->green);
-        draw_text_sm(fb, w, h, 16, 146, "NAND    : 100% UNTOUCHED", p->green);
-        fill_rect(fb, w, h, 16, 164, 208, 1, p->border, 110);
-        draw_text_sm(fb, w, h, 16, 174, "SECURE BOOT AUDIT (RO)", p->accent);
-        rf_utoa_buf(s->info.aon_sec, hbuf, 8, 16);
-        draw_text_sm(fb, w, h, 16, 192, "Gate1 AON: 0x", p->dim); draw_text_sm(fb, w, h, 94, 192, hbuf, p->text);
-        rf_utoa_buf(s->info.efuse_r0, hbuf, 8, 16);
-        draw_text_sm(fb, w, h, 16, 208, "eFuse R0 : 0x", p->dim); draw_text_sm(fb, w, h, 94, 208, hbuf, p->text);
-        rf_utoa_buf(s->info.efuse_r2, hbuf, 0, 10);
-        draw_text_sm(fb, w, h, 16, 224, "AntiRoll : ", p->dim); draw_text_sm(fb, w, h, 82, 224, hbuf, p->text);
-        int locked = (s->info.sec_gate1 && s->info.sec_gate2);
-        fill_rrect(fb, w, h, 16, 244, 208, 22, 6, locked ? 0x7F1D1D : 0x14532D, 235);
-        draw_text_sm_c(fb, w, h, 120, 250,
-            s->info.is_real_hw ? (locked ? "NAND LOCKED | DRAM OPEN" : "OPEN BOOT DETECTED!") : "PREVIEW MODE (CONNECT USB)",
-            locked ? 0xFCA5A5 : p->green);
+        draw_text_sm(fb, w, h, 20, 105, "LCD ID  : 0x", 0x93b2cb); draw_text_sm(fb, w, h, 92, 105, hbuf, fg);
+        fill_rect(fb,w,h,20,118,200,1,0x2e4b65,160);
+        const rf_battery_t *b=&s->battery;
+        draw_text_sm(fb,w,h,20,126,"Power",0x93b2cb);
+        draw_text_sm(fb,w,h,104,126,charger_label(b),(b->charging||b->usb_online)?p->green:fg);
+        draw_text_sm(fb,w,h,20,141,"Battery",0x93b2cb);
+        battery_label(b,hbuf);
+        draw_text_sm(fb,w,h,104,141,hbuf,fg);
+        if (b->mv) {
+            draw_text_sm(fb,w,h,20,156,"Voltage",0x93b2cb);
+            rf_utoa_buf((uint32_t)b->mv,hbuf,0,10);
+            int k=rf_strlen(hbuf); hbuf[k++]=' '; hbuf[k++]='m'; hbuf[k++]='V'; hbuf[k]=0;
+            draw_text_sm(fb,w,h,104,156,hbuf,fg);
+        } else {
+            draw_text_sm(fb,w,h,20,156,"Trend",0x93b2cb);
+            const char *trend = !b->raw ? "--" : !b->average ? "Sampling" :
+                b->trend>0 ? "Rising" : b->trend<0 ? "Falling" : "Steady";
+            draw_text_sm(fb,w,h,104,156,trend,fg);
+        }
+        draw_text_sm(fb,w,h,20,171,"ADC / Trim",0x93b2cb);
+        if (b->average || b->raw) {
+            rf_utoa_buf((uint32_t)(b->average?b->average:b->raw),hbuf,0,10);
+            int k=rf_strlen(hbuf);
+            if (b->trim>=0) {
+                hbuf[k++]=' '; hbuf[k++]='('; hbuf[k++]='T';
+                rf_utoa_buf((uint32_t)b->trim,hbuf+k,0,10);
+                k=rf_strlen(hbuf); hbuf[k++]=')'; hbuf[k]=0;
+            }
+            draw_text_sm(fb,w,h,104,171,hbuf,fg);
+        } else {
+            draw_text_sm(fb,w,h,104,171,"--",fg);
+        }
+        draw_text_sm(fb,w,h,20,189,gauge_message(b),p->gold);
+        fill_rect(fb,w,h,20,205,200,1,0x2e4b65,160);
+        int hh,mm,ss; get_clock(s,&hh,&mm,&ss,NULL);
+        tbuf[0]='0'+hh/10; tbuf[1]='0'+hh%10; tbuf[2]=':';
+        tbuf[3]='0'+mm/10; tbuf[4]='0'+mm%10; tbuf[5]=':';
+        tbuf[6]='0'+ss/10; tbuf[7]='0'+ss%10; tbuf[8]=0;
+        draw_text_sm(fb,w,h,20,213,s->has_clock?"Local time":"Uptime",0x93b2cb);
+        draw_text_sm(fb,w,h,104,213,tbuf,fg);
+        draw_text_sm(fb,w,h,20,229,"SecBoot",0x93b2cb);
+        if (s->info.is_real_hw) {
+            draw_text_sm(fb,w,h,104,229,
+                (s->info.sec_gate1 && s->info.sec_gate2)?"Locked (G1+G2)":
+                s->info.sec_gate1?"Gate1 locked":
+                s->info.sec_gate2?"Gate2 locked":"Check eFuses",
+                (s->info.sec_gate1 || s->info.sec_gate2)?p->red:p->green);
+        } else {
+            draw_text_sm(fb,w,h,104,229,"Host preview",0x93b2cb);
+        }
+        draw_text_sm(fb,w,h,20,247,s->pwr_line[0]?s->pwr_line:"RAM only / Stock on reboot",mint);
+        draw_text_sm(fb,w,h,20,261,s->pwr_line[0]?"Auto Deep Sleep on close":"Offline / No calls or SMS",0x93b2cb);
     } else if (s->active_app == RF_APP_THEMES) {
-        draw_text_md_c(fb,w,h,120,96,s->reduced?"Reduced":"Smooth",p->text);
-        draw_text_sm_c(fb,w,h,120,132,"OK se motion badlo",p->sub);
-        draw_text_sm_c(fb,w,h,120,152,"Start > Motion",p->gold);
+        rbevel_well(fb,w,h,82,66,76,76,38,well);
+        draw_icon(fb,w,h,icon_themes_rgb,icon_themes_mask,104,88,2);
+        rbevel_panel(fb,w,h,52,156,136,28,11,s->reduced?card:card_hi);
+        draw_text_md_c(fb,w,h,120,164,s->reduced?"Reduced":"Smooth",s->reduced?ink:0xffffff);
+        draw_text_sm_c(fb,w,h,120,202,"OK toggles animations",sub);
+        draw_text_sm_c(fb,w,h,120,222,"* switches Teal 95 / Pine",card_hi);
     }
 
 footer:
-    fill_rrect(fb, w, h, 8, 289, 224, 25, 11, p->dock_bg, p->dock_a);
-    stroke_rrect(fb, w, h, 8, 289, 224, 25, 11, p->border, 125);
-    draw_text_sm_c(fb, w, h, 120, 297, "Wapas     Tigger ka fone     Exit", p->sub);
+    rbevel_panel(fb, w, h, 8, 289, 224, 25, 11, g?0xd6ebcb:0xdfe7f5);
+    draw_text_sm(fb, w, h, 20, 297, "Wapas", ink);
+    draw_text_sm_c(fb, w, h, 120, 297, "Tigger ka fone", ink);
+    draw_text_sm(fb, w, h, 220-4*FONT_SM_W, 297, "Exit", ink);
 }
 
 static void draw_toast(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
+    if(s->view==RF_VIEW_HOME && player.playing && !player.paused && !__builtin_memcmp(s->toast_text,"Playing: ",9))return;
     if (s->toast_timer_ms <= 0 || !s->toast_text[0]) return;
     const rf_palette_t *p = &kPalettes[s->theme];
     int tw = rf_strlen(s->toast_text) * FONT_SM_W + 24;
@@ -2289,11 +3248,17 @@ static void draw_toast(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     draw_text_sm_c(fb, w, h, (int)w / 2, ty + 5, s->toast_text, p->text);
 }
 
+#include "classic_overlay.h"
+
 void rf_render(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     s->theme=s->green_lcd?RF_THEME_GAMEBOY:RF_THEME_TEAL;
     if (w <= 160) {
-        render_cover_screen(s, fb, w, h);
-    
+        if (s->booting && w == 128 && h == 160) draw_cover_boot(s, fb, w, h);
+        else render_cover_screen(s, fb, w, h);
+        return;
+    }
+    if (s->booting && w==240 && h==320) {
+        draw_boot(s,fb,w,h);
         return;
     }
     fill_rect(fb,w,h,0,0,w,h,s->green_lcd?0x092d28:0x008183,256);
@@ -2301,13 +3266,16 @@ void rf_render(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     draw_topbar(s, fb, w, h);
     if (s->view == RF_VIEW_LOCK) {
         draw_lock_screen(s, fb, w, h);
+        if(has_activity(s))activity_bar(s,fb,w,h,221);
     } else if (s->view == RF_VIEW_APP) {
-        draw_app_view(s, fb, w, h);
+        draw_app_anim(s, fb, w, h);
     } else {
         draw_home(s, fb, w, h);
-        draw_start_menu(s, fb, w, h);
-        draw_control_center(s, fb, w, h);
+        if (s->start_open) draw_menu_anim(s, fb, w, h, 0);
+        if (s->cc_open) draw_menu_anim(s, fb, w, h, 1);
     }
     draw_toast(s, fb, w, h);
+    if (s->chg_popup && (s->battery.usb_online || s->battery.charging)) draw_charging_popup(s, fb, w, h, 0);
+    if (s->volume_visible) draw_volume(s,fb,w,h);
 
 }

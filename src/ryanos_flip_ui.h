@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "services.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,6 +34,7 @@ typedef enum {
     RF_APP_KEYS,
     RF_APP_THEMES,
     RF_APP_COVER,
+    RF_APP_MUSIC, RF_APP_CAMERA, RF_APP_BT, RF_APP_PHOTOS, RF_APP_RINGER,
     RF_APP_COUNT
 } rf_app_t;
 
@@ -58,7 +60,7 @@ typedef enum {
     RF_KEY_HASH,
     RF_KEY_0, RF_KEY_1, RF_KEY_2, RF_KEY_3, RF_KEY_4,
     RF_KEY_5, RF_KEY_6, RF_KEY_7, RF_KEY_8, RF_KEY_9,
-    RF_KEY_POWER
+    RF_KEY_POWER, RF_KEY_VOL_UP, RF_KEY_VOL_DOWN
 } rf_key_t;
 
 typedef struct {
@@ -95,7 +97,7 @@ typedef struct {
     uint32_t last_input_ms;
     uint32_t frame;
 
-    /* Real wall-clock synced from host PC on boot */
+    /* Optional local time provided by the board at entry */
     int has_clock;
     int base_sec_of_day;  /* 0..86399 */
     int base_day;         /* 1..31 */
@@ -139,10 +141,14 @@ typedef struct {
     int msg_reading;
 
     /* Clock / Stopwatch / Pomodoro state */
-    int clock_mode;       /* 0=Clock, 1=Stopwatch, 2=Pomodoro 25m */
+    int clock_mode;       /* 0=Clock, 1=Stopwatch, 2=Focus, 3=Countdown */
     int sw_running;
     uint32_t sw_accum_ms;
     uint32_t sw_start_ms;
+    uint32_t timer_total, timer_left, timer_last;
+    int timer_running;
+    uint32_t clock_alert_at;
+    int clock_alert;
     int pomo_running;
     uint32_t pomo_rem_ms;
     uint32_t pomo_last_ms;
@@ -169,7 +175,7 @@ typedef struct {
     int snake_next_dir;
     int snake_food_x, snake_food_y;
     int snake_score, snake_best;
-    int snake_over;
+    int snake_over, snake_paused;
     uint32_t snake_tick_ms;
 
     /* Tetris */
@@ -194,11 +200,44 @@ typedef struct {
     rf_hw_ops_t ops;
     rf_hw_info_t info;
     int exit_requested;
+    int booting, volume_100, volume_visible, volume_from;
+    uint32_t boot_at, volume_changed;
+    int volume_width_from, volume_alpha_from;
+    int volume_dir, volume_anchor; /* signed direction and level after the initial tap */
+    uint32_t volume_released;
+    rf_battery_t battery;
+    int music_vol_dir;
+    int cover_closed, pending_tap;
+    uint32_t tap_at;
+    uint32_t music_vol_down_at, volume_hold_at;
+    int app_anim_active;
+    uint32_t app_opened_at;
+    int menu_anim_active;
+    uint32_t menu_opened_at;
+    int ringer_active, ringer_source, ringer_wake;
+    uint32_t ringer_at;
+    int chg_popup;
+    char pwr_line[36];
 } rf_state_t;
+
+enum {
+    RF_RING_NONE = 0,
+    RF_RING_SRC_UI,
+    RF_RING_SRC_SIDE_OPEN,
+    RF_RING_SRC_SIDE_CLOSED
+};
+
+enum { RF_VOLUME_STEP = 100, RF_VOLUME_MAX = 15 * RF_VOLUME_STEP };
 
 void rf_init(rf_state_t *s, const rf_hw_ops_t *ops, const rf_hw_info_t *info);
 void rf_set_clock(rf_state_t *s, int hh, int mm, int ss, int dd, int mo, int yyyy, int dow);
+void rf_begin_boot(rf_state_t *s, uint32_t now_ms);
+void rf_lock_on_close(rf_state_t *s);
 void rf_key_event(rf_state_t *s, rf_key_t key, int is_down);
+void rf_ringer_start(rf_state_t *s, int source, uint32_t now_ms);
+void rf_ringer_stop(rf_state_t *s);
+void rf_ringer_lid_change(rf_state_t *s, int now_closed);
+int rf_ringer_consume_wake(rf_state_t *s);
 void rf_tick(rf_state_t *s, uint32_t now_ms);
 void rf_render(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h);
 const char *rf_theme_name(rf_theme_t t);
