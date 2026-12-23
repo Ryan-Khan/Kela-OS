@@ -110,4 +110,33 @@ ui.set_ringer(1, 200)
 apps.paste(render(440)[0], (720, 320))
 apps.save('Apps.png')
 
-print('All galleries rendered: Preview.png, Cover.png, CoverBoot.png, Apps.png')
+# 6. Start menu, 5-second soft Restart & Kela OS banana gallery (4 panels = 976x320)
+restart_img = Image.new('RGB', (240 * 3 + 256, 320), (10, 14, 24))
+ui.boot(18, 42, 0, 22, 12, 2026, 2)
+ui.set_battery(3, 1, 0, 0, 0)
+render(100)
+ui.key(5)  # Lock -> Home
+ui.key(6)  # Open Start menu
+assert ui.start_open() == 1
+for _ in range(6):
+    ui.key(2)
+assert ui.start_idx() == 6
+restart_img.paste(render(400)[0], (0, 0))
+# Trigger Restart -> cancel with Back
+ui.key(5)
+assert ui.is_restarting() == 1
+ui.key(7)
+assert ui.is_restarting() == 0
+# Trigger Restart again and capture Classic 5s, Green 3s, Cover 3s, then verify 5s auto-boot
+ui.begin_restart(1000)
+restart_img.paste(render(1100)[0], (240, 0))
+ui.set_theme(1)
+restart_img.paste(render(3300)[0], (480, 0))
+ui.set_theme(0)
+restart_img.paste(render_cover(3300).resize((256, 320), 0), (720, 0))
+assert ui.is_restarting() == 1
+render(6000)
+assert ui.is_restarting() == 0 and ui.is_booting() == 1
+restart_img.save('Restart.png')
+
+print('All galleries rendered: Preview.png, Cover.png, CoverBoot.png, Apps.png, Restart.png')

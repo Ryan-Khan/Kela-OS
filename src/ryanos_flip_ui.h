@@ -217,6 +217,8 @@ typedef struct {
     int ringer_active, ringer_source, ringer_wake;
     uint32_t ringer_at;
     int chg_popup;
+    int restarting;
+    uint32_t restart_at;
     char pwr_line[36];
 } rf_state_t;
 
@@ -232,6 +234,7 @@ enum { RF_VOLUME_STEP = 100, RF_VOLUME_MAX = 15 * RF_VOLUME_STEP };
 void rf_init(rf_state_t *s, const rf_hw_ops_t *ops, const rf_hw_info_t *info);
 void rf_set_clock(rf_state_t *s, int hh, int mm, int ss, int dd, int mo, int yyyy, int dow);
 void rf_begin_boot(rf_state_t *s, uint32_t now_ms);
+void rf_begin_restart(rf_state_t *s, uint32_t now_ms);
 void rf_lock_on_close(rf_state_t *s);
 void rf_key_event(rf_state_t *s, rf_key_t key, int is_down);
 void rf_ringer_start(rf_state_t *s, int source, uint32_t now_ms);

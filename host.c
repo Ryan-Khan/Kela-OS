@@ -8,6 +8,11 @@ void boot(int h, int m, int sec, int d, int mo, int y, int dow) {
     s.battery.bars_valid = 1;
 }
 void begin_boot_anim(unsigned t) { rf_begin_boot(&s, t); }
+void begin_restart(unsigned t) { rf_begin_restart(&s, t); }
+int is_restarting(void) { return s.restarting; }
+int is_booting(void) { return s.booting; }
+int start_open(void) { return s.start_open; }
+int start_idx(void) { return s.start_idx; }
 void set_theme(int green) { s.green_lcd = green; }
 void set_battery(int bars, int valid, int usb, int chg_popup, int charger) {
     s.battery.bars = bars;

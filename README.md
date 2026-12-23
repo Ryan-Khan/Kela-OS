@@ -8,8 +8,9 @@ This repository includes the full UI and TA-1480 hardware source modules (`src/t
 
 ## Highlights
 
-- **Sharp Win95 × macOS UI** across Lock, Home, Phone, Messages, Clock (`Time` / `Stopwatch` / `Focus` / `Timer`), Calculator, Settings, Hardware Info, and dual themes (Classic teal + Night/Green).
-- **Dual-display support** (`240×320` inner `GC9307` + `128×160` outer `GC9104`) with a smooth outer-cover boot animation, zero-flash flip switching (`SLPOUT` wait + current-before-enable backlight + SPI drain), and hardcoded `GPIO 45` lid polarity.
+- **Sharp Win95 × macOS UI** across Lock, Home, Phone, Messages, Clock (`Time` / `Stopwatch` / `Focus` / `Timer`), Calculator, Settings, Hardware Info, Start menu with the **Kela OS banana**, and dual themes (Classic teal + Night/Green).
+- **5-second soft Restart (`Start → Restart (5s)`):** stops audio/ringer/torch/vibe, shows a bobbing **Kela OS banana** countdown on both inner (`240×320`) and cover (`128×160`) displays (`Back`/`LSoft`/`#` cancels), then softly restarts into the full boot animation from `t=0` while preserving clock, battery, theme, and high scores (keeps RAM-resident Kela OS loaded rather than power-cycling to stock S30+).
+- **Dual-display support** (`240×320` inner `GC9307` + `128×160` outer `GC9104`) with a smooth outer-cover boot animation (`[banana] KELA OS`), zero-flash flip switching (`SLPOUT` wait + current-before-enable backlight + SPI drain), and hardcoded `GPIO 45` lid polarity.
 - **Games95:** Pocket Snake, Tic Tac Toe, and 2048.
 - **Media & Alert (`src/media*.h`, `src/ta1480/`):**
   - MicroSD FAT16/FAT32 Music & Photos (`CMD25` fast camera saves, instant BMP decode, background playback, `#` shuffle, hold-L/R seek).
@@ -27,6 +28,10 @@ This repository includes the full UI and TA-1480 hardware source modules (`src/t
 ## Outer Cover Display
 
 ![Cover screen gallery](images/Kela-Covers.png)
+
+## Soft Restart & Kela OS Banana
+
+![Restart countdown and Start menu](images/Kela-Restart.png)
 
 ## Outer Cover Boot Animation
 
@@ -49,7 +54,7 @@ python3 preview.py
 | F2 | Phone |
 | `*` | Switch theme |
 
-To regenerate all four galleries (`Preview.png`, `Apps.png`, `Cover.png`, `CoverBoot.png`) and run the navigation checks:
+To regenerate all five galleries (`Preview.png`, `Apps.png`, `Cover.png`, `CoverBoot.png`, `Restart.png`) and run the navigation and restart checks:
 
 ```sh
 python3 test.py

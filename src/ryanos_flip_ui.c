@@ -516,6 +516,26 @@ static void draw_pokeball(uint16_t *fb, unsigned w, unsigned h, int cx, int cy, 
     if (r >= 5) px_blend(fb, w, h, cx - r / 3, cy - r / 2, 0xFCA5A5, a256);
 }
 
+static void draw_banana_scaled(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, int scale) {
+    if (scale < 1) scale = 1;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+            uint32_t c;
+            switch (kBanana[y][x]) {
+                case 'O': c = 0x3D2508; break;
+                case 'S': c = 0x6E4218; break;
+                case 'Y': c = 0xFFD93B; break;
+                case 'L': c = 0xFFF39C; break;
+                case 'D': c = 0xE0A81E; break;
+                default: continue;
+            }
+            uint16_t p = c565(c);
+            for (int sy = 0; sy < scale; sy++)
+                for (int sx = 0; sx < scale; sx++)
+                    px_set(fb, w, h, x0 + x * scale + sx, y0 + y * scale + sy, p);
+        }
+}
+
 static void draw_banana(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, int small) {
     if (small) {
         static const char *const kBan12[12] = {
@@ -538,19 +558,7 @@ static void draw_banana(uint16_t *fb, unsigned w, unsigned h, int x0, int y0, in
             }
         return;
     }
-    for (int y = 0; y < 16; y++)
-        for (int x = 0; x < 16; x++) {
-            uint32_t c;
-            switch (kBanana[y][x]) {
-                case 'O': c = 0x3D2508; break;
-                case 'S': c = 0x6E4218; break;
-                case 'Y': c = 0xFFD93B; break;
-                case 'L': c = 0xFFF39C; break;
-                case 'D': c = 0xE0A81E; break;
-                default: continue;
-            }
-            px_set(fb, w, h, x0 + x, y0 + y, c565(c));
-        }
+    draw_banana_scaled(fb, w, h, x0, y0, 1);
 }
 
 static void banana(uint16_t *fb,unsigned w,unsigned h,int x,int y){
@@ -1236,7 +1244,7 @@ static int glide(const rf_state_t *s,int d){
     return d*((t*t*t)/236)/(236*236);
 }
 
-enum { BOOT_MS = 1750, VOLUME_MS = 1350, SLIDE_MS = 140 };
+enum { BOOT_MS = 1750, RESTART_MS = 5000, VOLUME_MS = 1350, SLIDE_MS = 140 };
 enum { HOLD_DELAY_MS = 280, HOLD_RAMP_MS = 80 };
 
 /* 8-bit fixed point, including both endpoints. */
@@ -1272,6 +1280,70 @@ static int volume_alpha(const rf_state_t *s) {
 void rf_begin_boot(rf_state_t *s, uint32_t now_ms) {
     s->time_ms = s->last_step_ms = s->last_input_ms = s->boot_at = now_ms;
     s->booting = 1;
+}
+
+void rf_begin_restart(rf_state_t *s, uint32_t now_ms) {
+    stop_music();
+    rf_ringer_stop(s);
+    if (s->torch_on) {
+        s->torch_on = 0;
+        if (s->ops.set_torch) s->ops.set_torch(0, 0);
+    }
+    if (s->vibe_active) {
+        s->vibe_active = 0;
+        if (s->ops.set_vibe) s->ops.set_vibe(0);
+    }
+    s->start_open = s->cc_open = s->from_settings = 0;
+    s->app_anim_active = s->menu_anim_active = 0;
+    s->booting = s->volume_visible = s->volume_dir = 0;
+    s->music_vol_dir = s->pending_tap = 0;
+    s->toast_timer_ms = 0;
+    s->toast_text[0] = 0;
+    s->restarting = 1;
+    s->restart_at = now_ms;
+    s->time_ms = s->last_step_ms = s->last_input_ms = now_ms;
+}
+
+static void rf_soft_restart(rf_state_t *s, uint32_t now_ms) {
+    int has_clock = s->has_clock;
+    int base_sec = s->base_sec_of_day;
+    int base_day = s->base_day, base_month = s->base_month;
+    int base_year = s->base_year, base_dow = s->base_dow;
+    uint32_t sync_ms = s->clock_sync_ms;
+    rf_hw_ops_t ops = s->ops;
+    rf_hw_info_t info = s->info;
+    rf_battery_t battery = s->battery;
+    int green = s->green_lcd, reduced = s->reduced;
+    int brightness = s->brightness, auto_lock = s->auto_lock_sec;
+    int vol = s->volume_100, cover_closed = s->cover_closed;
+    int snake_best = s->snake_best, tet_best = s->tet_best;
+    int g2048_best = s->g2048_best, ttt_wins = s->ttt_wins, ttt_losses = s->ttt_losses;
+    char pwr[sizeof(s->pwr_line)];
+    memcpy(pwr, s->pwr_line, sizeof(pwr));
+
+    rf_init(s, &ops, &info);
+    s->has_clock = has_clock;
+    s->base_sec_of_day = base_sec;
+    s->base_day = base_day;
+    s->base_month = base_month;
+    s->base_year = base_year;
+    s->base_dow = base_dow;
+    s->clock_sync_ms = sync_ms;
+    s->battery = battery;
+    s->green_lcd = green;
+    s->theme = green ? RF_THEME_GAMEBOY : RF_THEME_TEAL;
+    s->reduced = reduced;
+    s->brightness = brightness;
+    s->auto_lock_sec = auto_lock;
+    s->volume_100 = vol;
+    s->cover_closed = cover_closed;
+    s->snake_best = snake_best;
+    s->tet_best = tet_best;
+    s->g2048_best = g2048_best;
+    s->ttt_wins = ttt_wins;
+    s->ttt_losses = ttt_losses;
+    memcpy(s->pwr_line, pwr, sizeof(pwr));
+    rf_begin_boot(s, now_ms);
 }
 
 void rf_lock_on_close(rf_state_t *s) {
@@ -1384,6 +1456,14 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
             volume_hold(s);
             s->volume_dir = 0;
             s->volume_released = s->time_ms;
+        }
+        return;
+    }
+
+    if (s->restarting) {
+        if (key == RF_KEY_LSOFT || key == RF_KEY_RSOFT || key == RF_KEY_HASH) {
+            s->restarting = 0;
+            show_toast(s, "Restart cancelled");
         }
         return;
     }
@@ -1662,7 +1742,7 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
 
     /* 3. START MENU OVERLAY */
     if (s->start_open) {
-        const int n_items = 7;
+        const int n_items = 8;
         if (key == RF_KEY_LSOFT || key == RF_KEY_RSOFT || key == RF_KEY_HASH) { s->start_open = 0; s->menu_anim_active = 0; return; }
         if (key == RF_KEY_UP) s->start_idx = (s->start_idx + n_items - 1) % n_items;
         else if (key == RF_KEY_DOWN) s->start_idx = (s->start_idx + 1) % n_items;
@@ -1675,7 +1755,8 @@ void rf_key_event(rf_state_t *s, rf_key_t key, int is_down) {
             else if (s->start_idx == 3) open_app(s, RF_APP_GAMES);
             else if (s->start_idx == 4) open_app(s, RF_APP_COVER);
             else if (s->start_idx == 5) open_app(s, RF_APP_SYSINFO);
-            else if (s->start_idx == 6) {
+            else if (s->start_idx == 6) rf_begin_restart(s, s->time_ms);
+            else if (s->start_idx == 7) {
                 s->exit_requested = 1;
                 if (s->ops.request_exit) s->ops.request_exit();
             }
@@ -1749,6 +1830,12 @@ void rf_tick(rf_state_t *s, uint32_t now_ms) {
             }
             midnight=86400000u;
         }
+    }
+    if (s->restarting) {
+        if (now_ms - s->restart_at >= RESTART_MS) {
+            rf_soft_restart(s, now_ms);
+        }
+        return;
     }
     if (now_ms - s->boot_at >= BOOT_MS) s->booting = 0;
     if (s->volume_dir) {
@@ -2105,7 +2192,7 @@ int rf_music_active(void){return ringer.playing||(player.playing&&!player.paused
 int rf_music_playing(void){return ringer.playing||player.playing;}
 int rf_music_consume_wake(void){int w=player.cover_wake;player.cover_wake=0;return w;}
 int rf_ui_animating(const rf_state_t *s){
-    return s->booting || s->volume_visible || s->app_anim_active || s->menu_anim_active ||
+    return s->booting || s->restarting || s->volume_visible || s->app_anim_active || s->menu_anim_active ||
            (s->view==RF_VIEW_HOME && s->time_ms-s->moved<240u) ||
            (s->view==RF_VIEW_APP && s->active_app==RF_APP_MUSIC && player.playing && !player.paused);
 }
@@ -2700,17 +2787,18 @@ static void draw_start_menu(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h)
     unsigned ink=g?0x0d2b22:0x0c1e38;
     unsigned bar_l=g?0x185240:0x0c2461, bar_r=g?0x328564:0x1f6fd0;
     unsigned mint=g?0x93e6ae:0x6cf0d6, acc=g?0xffca72:0xff87b2;
-    int mx = 8, my = 108, mw = 196, mh = 174;
+    int mx = 8, my = 88, mw = 196, mh = 194;
     draw_win_frame(s, fb, w, h, mx, my, mw, mh, ink, mint);
     for(int i=0;i<22;i++){
         unsigned c=c_lerp(bar_l,bar_r,(i*256)/22);
         fill_rect(fb, w, h, mx + 3 + i, my + 3, 1, mh - 6, c, 256);
     }
+    draw_banana(fb, w, h, mx + 6, my + 12, 0);
     const char *v = "KELA";
-    for (int i = 0; v[i]; i++) { char ch[2] = { v[i], 0 }; draw_text_md_c(fb, w, h, mx + 15, my + 52 + i * 18, ch, acc); }
-    const char *labels[7] = { "Lock Screen", s->reduced?"Reduced motion":"Smooth motion", "Control Center", "Games", "Outer display", "Hardware Info", "Exit preview" };
-    for (int i = 0; i < 7; i++) {
-        int ry = my + 7 + i * 23;
+    for (int i = 0; v[i]; i++) { char ch[2] = { v[i], 0 }; draw_text_md_c(fb, w, h, mx + 14, my + 48 + i * 24, ch, acc); }
+    const char *labels[8] = { "Lock Screen", s->reduced?"Reduced motion":"Smooth motion", "Control Center", "Games", "Outer display", "Hardware Info", "Restart (5s)", "Exit preview" };
+    for (int i = 0; i < 8; i++) {
+        int ry = my + 8 + i * 22;
         int sel = (i == s->start_idx);
         if (sel) rbevel_panel(fb, w, h, mx + 30, ry, mw - 37, 20, 7, bar_r);
         if (i == 0) draw_sprite(fb, w, h, kSprClock, mx + 34, ry + 2, 1, 255);
@@ -2719,6 +2807,7 @@ static void draw_start_menu(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h)
         else if (i == 3) draw_icon(fb, w, h, icon_snake_rgb, icon_snake_mask, mx + 34, ry + 2, 1);
         else if (i == 4) draw_icon(fb, w, h, icon_cover_rgb, icon_cover_mask, mx + 34, ry + 2, 1);
         else if (i == 5) draw_sprite(fb, w, h, kSprChip, mx + 34, ry + 2, 1, 255);
+        else if (i == 6) draw_banana(fb, w, h, mx + 34, ry + 2, 0);
         else draw_icon(fb, w, h, icon_play_rgb, icon_play_mask, mx + 34, ry + 2, 1);
         draw_text_sm(fb, w, h, mx + 54, ry + 5, labels[i], sel ? 0xffffff : ink);
         if (i == 1) fill_circle(fb, w, h, mx + mw - 18, ry + 10, 4, s->reduced ? acc : (sel ? 0xffffff : bar_r), 256);
@@ -3253,8 +3342,13 @@ static void draw_toast(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
 void rf_render(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
     s->theme=s->green_lcd?RF_THEME_GAMEBOY:RF_THEME_TEAL;
     if (w <= 160) {
-        if (s->booting && w == 128 && h == 160) draw_cover_boot(s, fb, w, h);
+        if (s->restarting && w == 128 && h == 160) draw_restart_cover(s, fb, w, h);
+        else if (s->booting && w == 128 && h == 160) draw_cover_boot(s, fb, w, h);
         else render_cover_screen(s, fb, w, h);
+        return;
+    }
+    if (s->restarting && w == 240 && h == 320) {
+        draw_restart_screen(s, fb, w, h);
         return;
     }
     if (s->booting && w==240 && h==320) {

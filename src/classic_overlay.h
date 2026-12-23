@@ -168,6 +168,8 @@ static void draw_boot(rf_state_t *s,uint16_t *fb,unsigned w,unsigned h) {
         int bar=smoothstep_ms(t,0,1110)*104;
         fill_rrect(fb,w,h,68,255-rise,104,4,2,0xa4d9eb,72);
         fill_rrect(fb,w,h,68,255-rise,(bar+128)>>8,4,2,0xe2fffa,256);
+        draw_banana(fb,w,h,88,272-rise,0);
+        draw_text_sm(fb,w,h,109,276-rise,"KELA OS",0xffe484);
         if (!leave) return;
     }
     unsigned bg=s->green_lcd?0x092d28:0x008183;
@@ -300,6 +302,8 @@ static void draw_cover_boot(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h)
         int bar=smoothstep_ms(t,0,1110)*72;
         fill_rrect(fb,w,h,28,132-rise,72,4,2,0xa4d9eb,72);
         fill_rrect(fb,w,h,28,132-rise,(bar+128)>>8,4,2,0xe2fffa,256);
+        draw_banana(fb,w,h,35,141-rise,1);
+        draw_text_sm(fb,w,h,51,144-rise,"KELA OS",0xffe484);
         if (!leave) return;
     }
     unsigned bg=s->green_lcd?0x092d28:0x008183;
@@ -477,7 +481,7 @@ static void draw_menu_anim(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h, 
     memcpy(anim_fb, fb, w * h * sizeof(*fb));
     if (is_cc) draw_control_center(s, anim_fb, w, h);
     else draw_start_menu(s, anim_fb, w, h);
-    int bx0 = is_cc ? 12 : 6, by0 = is_cc ? 76 : 106;
+    int bx0 = is_cc ? 12 : 6, by0 = is_cc ? 76 : 86;
     int bx1 = is_cc ? 230 : 208, by1 = is_cc ? 280 : 286;
     int lift = (int)(((256u - p) * 16u + 128u) >> 8);
     int alpha = 84 + (int)((172u * p) >> 8);
@@ -489,6 +493,115 @@ static void draw_menu_anim(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h, 
         for (int x = bx0; x < bx1; x++) {
             dst[x] = mix565(dst[x], src[x], (unsigned)alpha);
         }
+    }
+}
+
+/* 5-second soft-restart countdown screens featuring the Kela OS banana. */
+static void draw_restart_screen(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
+    int g = s->green_lcd;
+    unsigned elapsed = s->time_ms - s->restart_at;
+    if (elapsed > RESTART_MS) elapsed = RESTART_MS;
+    unsigned rem_ms = RESTART_MS - elapsed;
+    int secs = (int)((rem_ms + 999u) / 1000u);
+    if (secs < 1) secs = 1;
+    if (secs > 5) secs = 5;
+    int p = s->reduced ? 0 : pulse_wave(elapsed, 1000);
+    int bob = s->reduced ? 0 : ((p * 6 + 128) >> 8) - 3;
+
+    night_sky(fb, w, h);
+    starlight(fb, w, h, s->reduced ? 0 : elapsed, 0);
+
+    unsigned win = g ? 0xc7dbc9 : 0xcfd7e0;
+    unsigned ink = g ? 0x0d2b22 : 0x0c1e38;
+    unsigned well = g ? 0x072320 : 0x0a1c36;
+    unsigned mint = g ? 0x93e6ae : 0x6cf0d6;
+    unsigned gold = 0xffe066;
+
+    int wx = 22, wy = 40, ww = 196, wh = 240;
+    draw_win_frame(s, fb, w, h, wx, wy, ww, wh, win, mint);
+    draw_win_titlebar(s, fb, w, h, wx, wy, ww, 22, "Kela OS Restart");
+
+    /* Night backdrop well showcasing the bobbing Kela OS banana */
+    rbevel_well(fb, w, h, wx + 14, wy + 31, ww - 28, 108, 0, well);
+    fill_circle(fb, w, h, 120, wy + 78, 36, 0x164a5b, 140);
+    fill_circle(fb, w, h, 120, wy + 78, 28, 0x266568, 110);
+    sparkle(fb, w, h, 72, wy + 52 + bob / 2, 2 + (p > 140), gold);
+    sparkle(fb, w, h, 168, wy + 58 - bob / 2, 2 + (p < 116), 0xb8fff0);
+    sparkle(fb, w, h, 64, wy + 104, 1, 0xff9ec2);
+    sparkle(fb, w, h, 174, wy + 102, 2, gold);
+    draw_banana_scaled(fb, w, h, 96, wy + 54 - bob, 3);
+    draw_text_md_c(fb, w, h, 120, wy + 114, "KELA OS", gold);
+
+    /* Countdown numeral & message */
+    char num[2] = { (char)('0' + secs), 0 };
+    char msg[24] = "Restarting in 5s...";
+    msg[14] = (char)('0' + secs);
+    draw_text_big_c(fb, w, h, 120, wy + 148, num, ink, 2);
+    draw_text_sm_c(fb, w, h, 120, wy + 178, msg, ink);
+
+    /* Smooth 5-second progress bar */
+    int bx = wx + 22, by = wy + 194, bw = ww - 44;
+    rbevel_well(fb, w, h, bx, by, bw, 10, 0, 0x13273d);
+    int fill_w = (int)(((uint32_t)elapsed * (uint32_t)(bw - 4)) / RESTART_MS);
+    for (int i = 0; i < fill_w; i++) {
+        unsigned col = c_lerp(0x3ad6a8, gold, (i * 256) / (bw - 4));
+        fill_rect(fb, w, h, bx + 2 + i, by + 2, 1, 6, col, 256);
+    }
+
+    /* Cancel footer pill */
+    rbevel_panel(fb, w, h, wx + 46, wy + 211, ww - 92, 20, 0, g ? 0xddecd9 : 0xe4e9ef);
+    draw_text_sm_c(fb, w, h, 120, wy + 216, "Back: Cancel", ink);
+}
+
+static void draw_restart_cover(rf_state_t *s, uint16_t *fb, unsigned w, unsigned h) {
+    int g = s->green_lcd;
+    unsigned elapsed = s->time_ms - s->restart_at;
+    if (elapsed > RESTART_MS) elapsed = RESTART_MS;
+    unsigned rem_ms = RESTART_MS - elapsed;
+    int secs = (int)((rem_ms + 999u) / 1000u);
+    if (secs < 1) secs = 1;
+    if (secs > 5) secs = 5;
+    int p = s->reduced ? 0 : pulse_wave(elapsed, 1000);
+    int bob = s->reduced ? 0 : ((p * 4 + 128) >> 8) - 2;
+
+    cover_night_sky(fb, w, h);
+    sparkle(fb, w, h, 14, 24, 1 + (p > 128), 0xffe066);
+    sparkle(fb, w, h, 114, 22, 1 + (p <= 128), 0xd5fff9);
+    sparkle(fb, w, h, 16, 134, 1, 0xff9ec2);
+    sparkle(fb, w, h, 112, 132, 2, 0xffe066);
+
+    int fx = 10, fy = 12, fw = 108, fh = 136;
+    unsigned bar = g ? 0x1e604b : 0x164ea6;
+    unsigned well = g ? 0x072320 : 0x0a1c36;
+    unsigned gold = 0xffe066;
+
+    rbevel_panel(fb, w, h, fx, fy, fw, fh, 0, g ? 0xc7dbc9 : 0xcfd7e0);
+    fill_rect(fb, w, h, fx + 3, fy + 3, fw - 6, 16, bar, 256);
+    draw_text_sm_c(fb, w, h, 64, fy + 6, "Kela OS", 0xffffff);
+
+    rbevel_well(fb, w, h, fx + 10, fy + 24, fw - 20, 56, 0, well);
+    fill_circle(fb, w, h, 64, fy + 52, 22, 0x19505e, 140);
+    draw_banana_scaled(fb, w, h, 48, fy + 36 - bob, 2);
+
+    char msg[16] = "Restart 5s";
+    msg[8] = (char)('0' + secs);
+    draw_text_sm_c(fb, w, h, 64, fy + 85, msg, g ? 0x0d2b22 : 0x0c1e38);
+    draw_text_sm_c(fb, w, h, 64, fy + 96, "Booting soon", g ? 0x1b4639 : 0x2a4563);
+
+    int bx = fx + 14, by = fy + 112, bw = fw - 28;
+    rbevel_well(fb, w, h, bx, by, bw, 8, 0, 0x13273d);
+    int fill_w = (int)(((uint32_t)elapsed * (uint32_t)(bw - 4)) / RESTART_MS);
+    for (int i = 0; i < fill_w; i++) {
+        unsigned col = c_lerp(0x3ad6a8, gold, (i * 256) / (bw - 4));
+        fill_rect(fb, w, h, bx + 2 + i, by + 2, 1, 4, col, 256);
+    }
+
+    draw_text_sm_c(fb, w, h, 64, fy + 124, "Soft restart", g ? 0x1b4639 : 0x2a4563);
+
+    for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) {
+        int alpha = 256 - 4 * edge(12, x, y);
+        if (alpha) for (int k = 0; k < 4; k++)
+            px_blend(fb, w, h, k & 1 ? (int)w - 1 - x : x, k & 2 ? (int)h - 1 - y : y, 0, alpha);
     }
 }
 

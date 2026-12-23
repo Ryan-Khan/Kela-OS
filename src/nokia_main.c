@@ -589,7 +589,7 @@ int main(void) {
                 /* Start full cover boot animation cleanly from t=0 on first close/boot-closed
                    (avoid losing frames to 140 ms debounce + panel init, or missing it when USB
                    sets state.chg_popup=1 at boot!). Defer the Charging popup until after boot. */
-                if (outer && !cover_boot_played && !state.ringer_active && !rf_music_playing()) {
+                if (outer && !cover_boot_played && !state.restarting && !state.ringer_active && !rf_music_playing()) {
                     uint32_t t_boot = sys_timer_ms();
                     state.time_ms = t_boot;
                     rf_begin_boot(&state, t_boot);
@@ -640,7 +640,7 @@ int main(void) {
         if (outer && wake && !timer.dark) cover_light(&timer, sys_timer_ms());
         if (outer && !switched) {
             unsigned display_now=sys_timer_ms();
-            int keep_music=state.booting || state.ringer_active || (state.chg_popup && display_now-timer.lit_at<15000u) || (rf_music_active() && display_now-timer.lit_at<15000u);
+            int keep_music=state.booting || state.restarting || state.ringer_active || (state.chg_popup && display_now-timer.lit_at<15000u) || (rf_music_active() && display_now-timer.lit_at<15000u);
             if (toggle || (!keep_music && cover_expire(&timer, display_now))) {
                 timer.dark = 1;
                 sys_brightness(0);
@@ -657,7 +657,7 @@ int main(void) {
             }
             if (timer.dark) {
 #ifdef CLASSIC_STANDALONE
-                int busy_dark = rf_music_active() || state.ringer_active ||
+                int busy_dark = state.restarting || rf_music_active() || state.ringer_active ||
                     state.timer_running || state.pomo_running || state.sw_running || state.clock_alert || la_on;
 #if TA1480_HW_SD_SLEEP
                 if (busy_dark) dark_since = now;
@@ -698,7 +698,7 @@ int main(void) {
 #ifdef CLASSIC_STANDALONE
         if (switched) { force_draw = 1; last_activity_ms = now; dimmed = 0; }
         /* Auto-dim backlight when idle on open screen to save battery. */
-        if (!outer && !state.booting && !state.torch_on) {
+        if (!outer && !state.booting && !state.restarting && !state.torch_on) {
             int busy_app = (state.view == RF_VIEW_APP &&
                 (state.active_app == RF_APP_CAMERA || state.active_app == RF_APP_SNAKE || state.active_app == RF_APP_TETRIS));
             unsigned dim_after = (state.view == RF_VIEW_LOCK || rf_music_active()) ? 15000u : 30000u;
@@ -715,7 +715,7 @@ int main(void) {
              (state.active_app == RF_APP_CLOCK && state.clock_mode == 1 && state.sw_running))) ||
             (now - last_activity_ms < 450u));
         /* A paused cover is static after its volume/skip overlay settles. */
-        int cover_motion = outer && !state.reduced && (state.booting || rf_music_active() || state.volume_visible ||
+        int cover_motion = outer && !state.reduced && (state.booting || state.restarting || rf_music_active() || state.volume_visible ||
             (rf_music_playing() && now-last_activity_ms<1500u));
         unsigned idle_period = state.chg_popup ? 120u : ((outer && rf_music_playing()) ? 500u : 250u);
         int do_draw = force_draw || switched || cover_motion || fast_ui ||
@@ -733,7 +733,7 @@ int main(void) {
             if (outer) cover_light(&timer, sys_timer_ms());
         }
         unsigned wait = outer ? (cover_motion ? 32 : 48) : (fast_ui ? (dimmed && rf_music_active() ? 32 : 16) : 24);
-        if (!state.reduced && ((outer && (state.booting || rf_music_playing())) || (!outer && !pb && fast_ui))) {
+        if (!state.reduced && ((outer && (state.booting || state.restarting || rf_music_playing())) || (!outer && !pb && fast_ui))) {
             uint32_t elapsed = sys_timer_ms() - now;
             wait = elapsed < wait ? wait - elapsed : 1;
         }
