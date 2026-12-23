@@ -401,8 +401,8 @@ static void ringer_tick(rf_state_t *s,unsigned now){
     int saved_vol=player.vol;
     unsigned saved_rate=player.rate,saved_ch=player.channels;
     int vol=s->volume_100/15;
-    if(vol<68)vol=76;
-    if(vol>82)vol=82;
+    if(vol<76)vol=82;
+    if(vol>95)vol=95;
     if(!ringer.playing){
 #ifndef CLASSIC_BUILTIN_RINGTONE
         /* Only auto-scan SD synchronously if no built-in MP3 is embedded; avoids

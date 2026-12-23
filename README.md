@@ -14,7 +14,7 @@ This repository includes the full UI and TA-1480 hardware source modules (`src/t
 - **Games95:** Pocket Snake, Tic Tac Toe, and 2048.
 - **Media & Alert (`src/media*.h`, `src/ta1480/`):**
   - MicroSD FAT16/FAT32 Music & Photos (`CMD25` fast camera saves, instant BMP decode, background playback, `#` shuffle, hold-L/R seek).
-  - Built-in speaker PA driver (`GPIO 114` mode-2 pulse) with `~420 Hz` HPF + stereo-linked AGC loudness maximizer + soft-knee ceiling to prevent Class-D battery brownouts, plus wired AUX (`div=2`) and Bluetooth A2DP source support.
+  - Built-in speaker PA driver (`GPIO 114` mode-2 pulse) with `~600 Hz` HPF + stereo-linked AGC loudness maximizer (`target=6000`, max `4.0×`) + soft-knee ceiling (`6000`) to prevent Class-D battery brownouts, plus full-scale wired AUX (`1.0×`) and Bluetooth A2DP source support (`1.0×`).
   - Custom **LEGO Spider-Man alert (`RF_APP_RINGER`)** with 7 s side-key trigger, lid open/close stop rules, and `ry@n <3` cover card (falls back to built-in chime when no custom `RINGTONE.MP3` is provided).
 - **Power & Battery:**
   - Verified **`PD_CA7_TOP` deep sleep** (`src/ta1480/ca7_sleep.h`) with **VFPv4 `FPEXC`/`FPSCR`/`d8–d15` save/restore** so MP3 playback (661 VFPv4 ops in `minimp3`) survives sleep/wake cleanly, plus dual `SC2720 RTC` (`1 s`) + instant `EIC1` Power-button wake.

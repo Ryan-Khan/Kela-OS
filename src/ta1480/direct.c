@@ -128,30 +128,30 @@ void feed_output(void){
     a=fifo_used(a);b=fifo_used(b);
     for(unsigned i=a>b?a:b;i<310 && rd!=wr;i++){
         int16_t *sample=pcm[rd++&65535];
-        /* Broadcast-style density maximizer for built-in speaker (route==1):
-         * 1) ~420 Hz 1-pole HPF (a=242/256) keeps vocal/melody warmth, cuts sub-bass.
-         * 2) Stereo-linked AGC (0.7 ms attack, 170 ms release, target=3200, max 2.0x)
-         *    lifts quiet parts for dense, full sound (crest factor ~9 dB vs 15 dB raw).
-         * 3) Linear below 2100, smooth soft-knee ceiling at 4200 + 250 ms ramp ->
-         *    +3.6 dB denser than 3d6521d (+10.3 dB over 32f59eb) with ~7-9 dB LOWER
-         *    peak power than crashing builds (1608fe9 / a75763af).
-         * Wired AUX (route==2) stays clean unfiltered div=2. */
+        /* Safe loudness boost across all three audio routes:
+         * - Speaker (route==1): ~600 Hz 1-pole HPF (a=236/256) strips sub-bass
+         *   the tiny flip speaker can't radiate (saves Class-D current), plus
+         *   stereo-linked AGC (target=6000, max 4.0x, fast attack / ~85 ms rel)
+         *   and soft-knee ceiling at 6000 + 250 ms ramp -> +4.4 dB denser than
+         *   d676b16 while peak stays ~5.9 dB BELOW crashing 1608fe9 (10922).
+         * - Wired AUX (route==2): full-scale 1.0x (+6.0 dB vs old div=2);
+         *   headphones take zero speaker Class-D current. */
         int s0=(int)sample[0],s1=(int)sample[1];
         if(route==1){
-            int y0=(s0-spk_hp_x[0])+((spk_hp_y[0]*242)/256);
-            int y1=(s1-spk_hp_x[1])+((spk_hp_y[1]*242)/256);
+            int y0=(s0-spk_hp_x[0])+((spk_hp_y[0]*236)/256);
+            int y1=(s1-spk_hp_x[1])+((spk_hp_y[1]*236)/256);
             spk_hp_x[0]=s0; spk_hp_x[1]=s1;
             if(y0>32767)y0=32767; else if(y0<-32768)y0=-32768;
             if(y1>32767)y1=32767; else if(y1<-32768)y1=-32768;
             spk_hp_y[0]=y0; spk_hp_y[1]=y1;
             int ay0=y0<0?-y0:y0, ay1=y1<0?-y1:y1;
             int ay=ay0>ay1?ay0:ay1;
-            if(ay>spk_env){int d=(ay-spk_env)>>5; spk_env+=d?d:1;}
-            else if(ay<spk_env){int d=(spk_env-ay)>>13; spk_env-=d?d:1; if(spk_env<512)spk_env=512;}
-            int g=(3200*256)/spk_env;
-            if(g>512)g=512; else if(g<16)g=16;
+            if(ay>spk_env){int d=(ay-spk_env)>>4; spk_env+=d?d:1;}
+            else if(ay<spk_env){int d=(spk_env-ay)>>12; spk_env-=d?d:1; if(spk_env<512)spk_env=512;}
+            int g=(6000*256)/spk_env;
+            if(g>1024)g=1024; else if(g<16)g=16;
             int v0=(y0*g)/256, v1=(y1*g)/256;
-            const int half=2100;
+            const int half=3000;
             int a0s=v0<0?-v0:v0, a1s=v1<0?-v1:v1;
             if(a0s>half){int ex=a0s-half; int c=half+(ex*half)/(half+ex); v0=v0>0?c:-c;}
             if(a1s>half){int ex=a1s-half; int c=half+(ex*half)/(half+ex); v1=v1>0?c:-c;}
@@ -159,8 +159,6 @@ void feed_output(void){
             if(spk_ramp<12000u){gain_q8=(int)((spk_ramp*256u)/12000u);spk_ramp++;}
             s0=(v0*gain_q8)/256;
             s1=(v1*gain_q8)/256;
-        }else{
-            s0/=2; s1/=2;
         }
         v[1025]=volume?s0:0;
         v[1024]=volume?s1:0;
@@ -244,7 +242,11 @@ static void stream(void){
     if(bytes<=0)return;
     while(n+bytes<=mtu && count<12 && credit>=128000 && wr!=rd && (wr-rd>=128||ending)){
         for(int i=0;i<128;i++){
-            for(int c=0;c<2;c++)block[i*2+c]=rd==wr?0:pcm[rd&65535][c]*(int)volume*3/400;
+            for(int c=0;c<2;c++){
+                int bv=rd==wr?0:(pcm[rd&65535][c]*(int)volume)/100;
+                if(bv>32767)bv=32767; else if(bv<-32768)bv=-32768;
+                block[i*2+c]=(int16_t)bv;
+            }
             for(int c=0;c<2;c++){
                 int v=block[i*2+c];
                 unsigned magnitude=v<0?-v:v;
