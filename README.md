@@ -1,3 +1,19 @@
+<!-- rk-archival-hero -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/banner-light.svg" />
+    <img alt="Kela-OS — RAM-Resident Dual-Display OS for Nokia 2660 Flip" src="assets/readme/banner-light.svg" width="100%" />
+  </picture>
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Lang-Embedded%20C-254032.svg?style=flat-square" alt="Embedded C" /> <img src="https://img.shields.io/badge/Target-TA--1480%20%2F%20UMS9117-9b4b22.svg?style=flat-square" alt="Nokia 2660 Flip" /> <img src="https://img.shields.io/badge/Boot-Factory%20FW%20Safe-1b2d24.svg?style=flat-square" alt="RAM-Resident" />
+</p>
+<p align="center">
+  <a href="https://ryan-khan.github.io/"><strong>Portfolio &amp; Live Trials</strong></a> &middot; <a href="https://github.com/Ryan-Khan"><strong>@Ryan-Khan</strong></a> &middot; <a href="https://github.com/Ryan-Khan/Kela-OS/tree/main/src/ta1480"><strong>Hardware Modules ↗</strong></a>
+</p>
+---
+
 # Kela OS for Nokia 2660 Flip (TA-1480)
 
 A custom RAM-resident keypad and dual-display interface (**Tigger ka fone**) built for the Nokia 2660 Flip (`TA-1480`, Unisoc T107 / `UMS9117`, `SC2720` PMIC). It runs purely from RAM and leaves the factory firmware untouched.
