@@ -1,16 +1,33 @@
-import ctypes as c, time, subprocess as sp, tempfile, pathlib
+import ctypes as c, hashlib, pathlib, subprocess as sp, tempfile, time
 from PIL import Image
-import tkinter as tk
 
 base = pathlib.Path(__file__).resolve().parent
-with tempfile.TemporaryDirectory() as tmp:
-    lib = tmp + '/ui.so'
-    sp.run(
-        ['gcc', '-O2', '-shared', '-fPIC', 'host.c', 'src/ryanos_flip_ui.c',
-         'src/services.c', 'deps/picojpeg/picojpeg.c', '-o', lib],
-        cwd=base, check=True
-    )
-    ui = c.CDLL(lib)
+_SRCS = ('host.c', 'src/ryanos_flip_ui.c', 'src/services.c', 'deps/picojpeg/picojpeg.c')
+_FLAGS = ('gcc', '-O2', '-shared', '-fPIC')
+
+def _build_or_load_ui():
+    h = hashlib.sha256()
+    for fl in _FLAGS:
+        h.update(fl.encode() + b'\0')
+    for pat in (*_SRCS, 'src/*.h', 'deps/picojpeg/*.h'):
+        for f in sorted(base.glob(pat)):
+            h.update(str(f.relative_to(base)).encode() + b'\0')
+            h.update(f.read_bytes() + b'\0')
+    cache_dir = pathlib.Path(tempfile.gettempdir()) / 'kela-os-ui-cache'
+    cache_dir.mkdir(exist_ok=True)
+    lib = cache_dir / f'ui-{h.hexdigest()[:16]}.so'
+    if not lib.exists():
+        with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.so', delete=False) as tf:
+            tmp_lib = pathlib.Path(tf.name)
+        try:
+            sp.run([*_FLAGS, *_SRCS, '-o', str(tmp_lib)], cwd=base, check=True)
+            tmp_lib.replace(lib)
+        except Exception:
+            tmp_lib.unlink(missing_ok=True)
+            raise
+    return c.CDLL(str(lib))
+
+ui = _build_or_load_ui()
 
 ui.number.restype = c.c_char_p
 buf = c.create_string_buffer(240 * 320 * 3)
@@ -25,6 +42,7 @@ def render_cover(ms):
     return Image.frombytes('RGB', (128, 160), cbuf.raw)
 
 if __name__ == '__main__':
+    import tkinter as tk
     t = time.localtime()
     ui.boot(t.tm_hour, t.tm_min, t.tm_sec, t.tm_mday, t.tm_mon, t.tm_year, (t.tm_wday + 1) % 7)
     root = tk.Tk()
